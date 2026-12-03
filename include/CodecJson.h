@@ -4,23 +4,23 @@
 
 #include <Arduino.h>
 #include <ArduinoJson.h>
-#include "MonitoredServer.h"
-#include "Event.h"
+#include "ServidorMonitorizado.h"
+#include "Evento.h"
 
 namespace json {
 
 // Servidor completo (configuración + estado). Con history=true añade las
 // últimas latencias para las gráficas.
-void serverToJson(JsonObject o, const MonitoredServer& s, bool history = true);
+void servidorAJson(JsonObject o, const ServidorMonitorizado& s, bool conHistorial = true);
 
-// Solo la configuración (lo que se guarda en servers.json).
-void configToJson(JsonObject o, const ServerConfig& c);
+// Solo la configuración (lo que se guarda en servidores.json).
+void configAJson(JsonObject o, const ConfigServidor& c);
 
 // Lee y valida una configuración. Devuelve false y rellena 'error' si algo
 // no es válido (tipo de dato, puerto fuera de rango...).
-bool configFromJson(JsonVariantConst v, ServerConfig& c, String& error);
+bool configDesdeJson(JsonVariantConst v, ConfigServidor& c, String& error);
 
-void eventToJson(JsonObject o, const Event& e);
-bool eventFromJson(JsonVariantConst v, Event& e);
+void eventoAJson(JsonObject o, const Evento& e);
+bool eventoDesdeJson(JsonVariantConst v, Evento& e);
 
 }  // namespace json

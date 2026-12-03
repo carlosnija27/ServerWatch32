@@ -5,12 +5,12 @@ enterarse sin tener el panel abierto.
 
 | Evento             | Mensaje                                                        |
 | ------------------ | -------------------------------------------------------------- |
-| `SERVER_DOWN`      | 🔴 *Apache está caído*: host:puerto, tipo, local/remoto, motivo y hora |
-| `SERVER_RECOVERED` | 🟢 *Apache vuelve a funcionar*: cuánto tiempo estuvo caído y latencia |
-| `SYSTEM_BOOT`      | 🔄 *ServerWatch32 se ha reiniciado*: motivo (corte de luz, watchdog, error…), IP y servidores en línea |
-| `WIFI_RECONNECTED` | 📶 *WiFi recuperado*: cuánto duró el corte                      |
-| `INTERNET_UP`      | 🌐 *Internet recuperado*: cuánto duró el corte                  |
-| `HIGH_LATENCY`     | 🐢 *va lento* (solo con `TELEGRAM_AVISAR_LATENCIA 1`)           |
+| `SERVIDOR_CAIDO`      | 🔴 *Apache está caído*: host:puerto, tipo, local/remoto, motivo y hora |
+| `SERVIDOR_RECUPERADO` | 🟢 *Apache vuelve a funcionar*: cuánto tiempo estuvo caído y latencia |
+| `SISTEMA_ARRANCADO`      | 🔄 *ServerWatch32 se ha reiniciado*: motivo (corte de luz, watchdog, error…), IP y servidores en línea |
+| `WIFI_RECONECTADO` | 📶 *WiFi recuperado*: cuánto duró el corte                      |
+| `INTERNET_RECUPERADO`      | 🌐 *Internet recuperado*: cuánto duró el corte                  |
+| `LATENCIA_ALTA`     | 🐢 *va lento* (solo con `TELEGRAM_AVISAR_LATENCIA 1`)           |
 
 Ejemplo:
 
@@ -44,10 +44,10 @@ manda después de la primera ronda de comprobaciones, con el resumen.
    ```
 
 5. Sube el firmware. En el monitor serie sale `Telegram activado`.
-6. Prueba: `POST /api/telegram/test`
+6. Prueba: `POST /api/telegram/prueba`
 
    ```powershell
-   Invoke-RestMethod "http://IP-DEL-ESP32/api/telegram/test" -Method Post
+   Invoke-RestMethod "http://IP-DEL-ESP32/api/telegram/prueba" -Method Post
    ```
 
    | Respuesta | Significado                                      |
@@ -74,23 +74,23 @@ Después, `POST /sim/caer/1` y en unos segundos llega el aviso de caída.
 
 ## Diseño
 
-`TelegramNotifier` es **un suscriptor más** del `EventManager`: ni el monitor
+`NotificadorTelegram` es **un suscriptor más** del `GestorEventos`: ni el monitor
 ni el resto de módulos saben que existe. Es el mismo patrón Observer que
 `generarAlerta` o `guardarIncidencia`.
 
 ```
-SERVER_DOWN ──► EventManager ──► avisarTelegram (EventTask)
+SERVIDOR_CAIDO ──► GestorEventos ──► avisarTelegram (TareaEventos)
                                       │ compone el texto
                                       ▼
                            cola de FreeRTOS (10 mensajes)
                                       │
                                       ▼
-                     NotifyTask ──HTTPS──► api.telegram.org
+                     TareaAvisos ──HTTPS──► api.telegram.org
 ```
 
 - El handler solo compone el texto y lo encola: **nunca bloquea el event loop**
   (una petición HTTPS tarda 1-2 s).
-- `NotifyTask` (prioridad 1, la más baja, núcleo 0) mira el primer mensaje sin
+- `TareaAvisos` (prioridad 1, la más baja, núcleo 0) mira el primer mensaje sin
   sacarlo (`xQueuePeek`). Solo lo saca cuando Telegram responde 200. Sin red o
   con error del servidor, reintenta cada 30 s. Si Telegram responde 4xx (token o
   chat mal puestos), lo descarta, porque reintentar no lo arreglaría.
@@ -100,7 +100,7 @@ SERVER_DOWN ──► EventManager ──► avisarTelegram (EventTask)
 ### Seguridad: certificado
 
 La conexión HTTPS **verifica el certificado** de `api.telegram.org` con su CA
-raíz, *Go Daddy Root Certificate Authority - G2* (`include/TelegramCert.h`,
+raíz, *Go Daddy Root Certificate Authority - G2* (`include/CertificadoTelegram.h`,
 válida hasta 2037). Así el token del bot nunca se manda a un servidor que se
 haga pasar por Telegram.
 
@@ -113,4 +113,4 @@ con un error TLS en el monitor serie. Para actualizarla:
 openssl s_client -connect api.telegram.org:443 -showcerts
 ```
 
-La última CA de la cadena es la raíz; se copia en `TelegramCert.h`.
+La última CA de la cadena es la raíz; se copia en `CertificadoTelegram.h`.

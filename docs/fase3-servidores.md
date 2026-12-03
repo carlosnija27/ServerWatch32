@@ -57,10 +57,10 @@ Las tres deben mostrar `TcpTestSucceeded : True`.
 `scripts/vm/caos.sh` sirve para las pruebas de las fases 4, 6 y 10:
 
 ```bash
-sudo bash caos.sh caer apache        # SERVER_DOWN
-sudo bash caos.sh levantar apache    # SERVER_RECOVERED
+sudo bash caos.sh caer apache        # SERVIDOR_CAIDO
+sudo bash caos.sh levantar apache    # SERVIDOR_RECUPERADO
 sudo bash caos.sh parpadeo mysql 15  # caída corta (prueba de falsas alarmas)
-sudo bash caos.sh latencia 300       # HIGH_LATENCY
+sudo bash caos.sh latencia 300       # LATENCIA_ALTA
 sudo bash caos.sh sin-latencia
 bash caos.sh estado
 ```

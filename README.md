@@ -5,11 +5,11 @@ funciona entero en un **ESP32-S3**: comprueba servicios de la red local y de
 Internet, detecta caídas y recuperaciones, mide latencias, avisa en tiempo real
 y guarda el historial. Incluye su propio panel web.
 
-- Framework de eventos propio: `EventQueue` → `Dispatcher` → handlers (Observer, inversión de control)
+- Framework de eventos propio: `ColaEventos` → `Despachador` → handlers (Observer, inversión de control)
 - Comprobaciones TCP, HTTP y HTTPS, con IP o dominio (servidores remotos)
 - Máquina de estados por servidor: caída confirmada tras 3 fallos (sin falsas alarmas)
 - Distingue sin WiFi / sin Internet / servidor caído
-- FreeRTOS: `EventTask`, `MonitorTask`, `WebTask`
+- FreeRTOS: `TareaEventos`, `TareaMonitor`, `TareaWeb`
 - Dashboard en tiempo real (WebSockets) y API REST
 - Persistencia en LittleFS y LED RGB de la placa como semáforo
 - Avisos por Telegram cuando se cae un servidor o se reinicia la placa
@@ -19,7 +19,7 @@ y guarda el historial. Incluye su propio panel web.
 1. Instala **VS Code** y la extensión **PlatformIO**. Abre esta carpeta.
 2. Copia `include/secrets.example.h` como `include/secrets.h` y escribe tu WiFi
    (2,4 GHz) y la IP de la máquina virtual.
-3. Edita la IP de la VM en `data/servers.json`.
+3. Edita la IP de la VM en `data/servidores.json`.
 4. Conecta la placa por USB y en PlatformIO:
    - **Upload Filesystem Image** (sube el dashboard de `data/`)
    - **Upload and Monitor** (sube el firmware y abre el monitor serie)
@@ -73,6 +73,7 @@ Cada fase es una rama y una etiqueta; cada una contiene todo lo anterior.
 | v0.9.0 | `fase-9-persistencia` | 9. Persistencia con LittleFS |
 | v1.0.0 | `fase-10-pruebas` | 10. Pruebas y documentación |
 | v1.1.0 | `fase-11-telegram` | Extra: avisos por Telegram |
+| v1.2.0 | `fase-12-espanol` | Código en español y comentado |
 
 ## Documentación
 

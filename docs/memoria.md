@@ -39,37 +39,37 @@ secuencia de una caída).
 
 El sistema sigue el esquema **listeners → cola → dispatcher → handlers**:
 
-- **Listeners** (`WiFiManager`, `ServerMonitor`, `CheckScheduler`, `WebManager`)
+- **Listeners** (`GestorWiFi`, `MonitorServidores`, `Planificador`, `GestorWeb`)
   detectan acontecimientos y publican eventos.
-- La **cola** (`EventQueue`, sobre una cola de FreeRTOS) los guarda en orden FIFO.
-- El **event loop** (`EventTask`) los saca uno a uno y el **dispatcher** los
+- La **cola** (`ColaEventos`, sobre una cola de FreeRTOS) los guarda en orden FIFO.
+- El **event loop** (`TareaEventos`) los saca uno a uno y el **dispatcher** los
   entrega a los **handlers** suscritos.
 
 ## 5. Conceptos de PDE aplicados
 
 | Concepto | Dónde se aplica |
 | -------- | --------------- |
-| Eventos | `Event` / `EventType`: 20 tipos (caídas, WiFi, temporizador, web...) |
-| Listeners | `WiFiManager` (callbacks de `WiFi.onEvent`), `ServerMonitor`, `CheckScheduler` |
-| Handlers | `generarAlerta`, `guardarIncidencia`, `actualizarWeb`, `onCheckRequested`... |
-| Callbacks | `std::function<void(const Event&)>` registradas con `subscribe` |
-| Inversión de control | Los módulos no se llaman entre sí; el `EventManager` decide cuándo ejecutar cada handler |
-| Event loop | `EventTask`: `processNext(portMAX_DELAY)` |
-| Colas FIFO | `EventQueue` (cola de FreeRTOS, segura entre tareas) |
-| Patrón Observer | Varios suscriptores para `SERVER_DOWN` (alerta, log, web, almacenamiento) |
-| Temporizadores | Software timer de FreeRTOS → `TIMER_EXPIRED` |
-| Concurrencia | `EventTask`, `MonitorTask`, `WebTask`, `loopTask`; mutex y notificaciones |
-| Máquinas de estados | `ServerStateMachine`: UNKNOWN → UP → FAILING → DOWN |
+| Eventos | `Evento` / `TipoEvento`: 20 tipos (caídas, WiFi, temporizador, web...) |
+| Listeners | `GestorWiFi` (callbacks de `WiFi.alEvento`), `MonitorServidores`, `Planificador` |
+| Handlers | `generarAlerta`, `guardarIncidencia`, `actualizarWeb`, `alSolicitarComprobacion`... |
+| Callbacks | `std::function<void(const Evento&)>` registradas con `suscribir` |
+| Inversión de control | Los módulos no se llaman entre sí; el `GestorEventos` decide cuándo ejecutar cada handler |
+| Event loop | `TareaEventos`: `procesarSiguiente(portMAX_DELAY)` |
+| Colas FIFO | `ColaEventos` (cola de FreeRTOS, segura entre tareas) |
+| Patrón Observer | Varios suscriptores para `SERVIDOR_CAIDO` (alerta, log, web, almacenamiento) |
+| Temporizadores | Software timer de FreeRTOS → `TEMPORIZADOR_VENCIDO` |
+| Concurrencia | `TareaEventos`, `TareaMonitor`, `TareaWeb`, `loopTask`; mutex y notificaciones |
+| Máquinas de estados | `MaquinaEstados`: DESCONOCIDO → UP → FALLANDO → DOWN |
 | Comunicación asíncrona | WebSockets y servidor web asíncrono; en el navegador, `onmessage` |
 
 ### Ejemplo: inversión de control
 
 ```cpp
-events.subscribe(EventType::SERVER_DOWN, generarAlerta);
-events.subscribe(EventType::SERVER_DOWN, guardarIncidencia);
-events.subscribe(EventType::SERVER_DOWN, actualizarWeb);
+eventos.suscribir(TipoEvento::SERVIDOR_CAIDO, generarAlerta);
+eventos.suscribir(TipoEvento::SERVIDOR_CAIDO, guardarIncidencia);
+eventos.suscribir(TipoEvento::SERVIDOR_CAIDO, actualizarWeb);
 // ...
-events.publish(EventType::SERVER_DOWN, id, 0, "SSH");  // el monitor no sabe quién escucha
+eventos.publicar(TipoEvento::SERVIDOR_CAIDO, id, 0, "SSH");  // el monitor no sabe quién escucha
 ```
 
 ## 6. Desarrollo por fases
@@ -91,12 +91,12 @@ Cada fase es una rama y una versión etiquetada en Git:
 
 ## 7. Decisiones de diseño
 
-- **`MonitoredServer` en vez de `Server`**: Arduino ya define una clase `Server`.
-- **`Event` sin `String`**: las colas de FreeRTOS copian bytes; un `String`
+- **`ServidorMonitorizado` en vez de `Server`**: Arduino ya define una clase `Server`.
+- **`Evento` sin `String`**: las colas de FreeRTOS copian bytes; un `String`
   (con memoria dinámica) no se puede copiar así de forma segura.
 - **Comprobaciones fuera del event loop**: una comprobación HTTPS puede tardar
   segundos; si se hiciera en el event loop, el sistema dejaría de reaccionar.
-- **Mutex sin red**: `MonitorTask` copia la configuración y suelta el mutex
+- **Mutex sin red**: `TareaMonitor` copia la configuración y suelta el mutex
   mientras comprueba, para no bloquear la web.
 - **3 fallos para declarar caída**: evita falsas alarmas por un paquete perdido.
 - **Host de referencia (1.1.1.1:53)**: distingue "no hay Internet" de "el

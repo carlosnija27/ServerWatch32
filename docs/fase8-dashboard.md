@@ -20,18 +20,18 @@ Si no subes `data/`, la placa muestra una página de aviso con las rutas de la A
 ```mermaid
 sequenceDiagram
     participant B as Navegador
-    participant W as WebManager (/ws)
-    participant E as EventTask
+    participant W as GestorWeb (/ws)
+    participant E as TareaEventos
     B->>W: conecta a ws://ESP32/ws
     W-->>B: {"tipo":"hola", estado, servidores, eventos}
-    E->>W: actualizarWeb(SERVER_DOWN)
+    E->>W: actualizarWeb(SERVIDOR_CAIDO)
     W-->>B: {"tipo":"evento", ...}  (a todos los navegadores)
-    E->>W: actualizarWeb(CHECK_COMPLETED)
+    E->>W: actualizarWeb(COMPROBACION_COMPLETADA)
     W-->>B: {"tipo":"servidores", ...} y {"tipo":"estado", ...}
 ```
 
-`actualizarWeb` es un handler más del `EventManager`: la web se entera de las
-caídas igual que `AlertManager` o `LogManager`, sin que el monitor sepa que
+`actualizarWeb` es un handler más del `GestorEventos`: la web se entera de las
+caídas igual que `GestorAlertas` o `GestorRegistro`, sin que el monitor sepa que
 existe. El navegador también es dirigido por eventos: `ws.onmessage` reparte
 cada mensaje a su handler según su `tipo`.
 
@@ -43,7 +43,7 @@ tanto consulta la API cada 10 s.
 | `hola`        | Al conectar: foto completa del sistema  |
 | `evento`      | Cada evento relevante                   |
 | `servidores`  | Tras cada ronda, alta o baja            |
-| `estado`      | Tras cada ronda y cada 15 s (WebTask)   |
+| `estado`      | Tras cada ronda y cada 15 s (TareaWeb)   |
 
 ## Probar sin la placa: simulador
 

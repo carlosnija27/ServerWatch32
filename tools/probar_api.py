@@ -56,26 +56,26 @@ print(f"Probando la API de {BASE}\n")
 creado = {}
 
 
-@prueba("GET /api/status devuelve el estado")
+@prueba("GET /api/estado devuelve el estado")
 def _():
-    c, d = peticion("GET", "/api/status")
+    c, d = peticion("GET", "/api/estado")
     assert c == 200, c
     for k in ("version", "uptime", "wifi", "monitor", "memoria"):
         assert k in d, f"falta {k}"
 
 
-@prueba("GET /api/servers devuelve una lista")
+@prueba("GET /api/servidores devuelve una lista")
 def _():
-    c, d = peticion("GET", "/api/servers")
+    c, d = peticion("GET", "/api/servidores")
     assert c == 200 and isinstance(d, list), (c, d)
     for s in d:
         for k in ("id", "nombre", "host", "puerto", "tipo", "estado"):
             assert k in s, f"falta {k} en {s}"
 
 
-@prueba("POST /api/servers añade un servidor (201)")
+@prueba("POST /api/servidores añade un servidor (201)")
 def _():
-    c, d = peticion("POST", "/api/servers",
+    c, d = peticion("POST", "/api/servidores",
                     {"nombre": "Prueba", "host": "example.org", "puerto": 443, "tipo": "HTTPS"})
     assert c == 201, (c, d)
     assert d["nombre"] == "Prueba" and d["id"] > 0, d
@@ -86,56 +86,56 @@ def _():
 def _():
     assert creado, "no se creó"
     for _ in range(20):
-        _, lista = peticion("GET", "/api/servers")
+        _, lista = peticion("GET", "/api/servidores")
         s = next((x for x in lista if x["id"] == creado["id"]), None)
         assert s, "no aparece en la lista"
-        if s["estado"] != "UNKNOWN":
+        if s["estado"] != "DESCONOCIDO":
             return
         time.sleep(1.5)
-    raise AssertionError("sigue en UNKNOWN tras 30 s")
+    raise AssertionError("sigue en DESCONOCIDO tras 30 s")
 
 
 @prueba("Puerto incorrecto -> 400 con mensaje")
 def _():
-    c, d = peticion("POST", "/api/servers", {"nombre": "Malo", "host": "1.2.3.4", "puerto": 70000})
+    c, d = peticion("POST", "/api/servidores", {"nombre": "Malo", "host": "1.2.3.4", "puerto": 70000})
     assert c == 400 and "puerto" in d["error"].lower(), (c, d)
 
 
 @prueba("Puerto no numérico -> 400")
 def _():
-    c, _ = peticion("POST", "/api/servers", {"nombre": "Malo", "host": "1.2.3.4", "puerto": "ochenta"})
+    c, _ = peticion("POST", "/api/servidores", {"nombre": "Malo", "host": "1.2.3.4", "puerto": "ochenta"})
     assert c == 400, c
 
 
 @prueba("Tipo desconocido -> 400")
 def _():
-    c, _ = peticion("POST", "/api/servers", {"nombre": "Malo", "host": "1.2.3.4", "puerto": 21, "tipo": "FTP"})
+    c, _ = peticion("POST", "/api/servidores", {"nombre": "Malo", "host": "1.2.3.4", "puerto": 21, "tipo": "FTP"})
     assert c == 400, c
 
 
 @prueba("Host con http:// -> 400")
 def _():
-    c, _ = peticion("POST", "/api/servers", {"nombre": "Malo", "host": "http://x.com", "puerto": 80})
+    c, _ = peticion("POST", "/api/servidores", {"nombre": "Malo", "host": "http://x.com", "puerto": 80})
     assert c == 400, c
 
 
 @prueba("Faltan campos -> 400")
 def _():
-    c, _ = peticion("POST", "/api/servers", {"puerto": 80})
+    c, _ = peticion("POST", "/api/servidores", {"puerto": 80})
     assert c == 400, c
 
 
-@prueba("POST /api/check -> 202")
+@prueba("POST /api/comprobar -> 202")
 def _():
-    c, _ = peticion("POST", "/api/check")
+    c, _ = peticion("POST", "/api/comprobar")
     assert c == 202, c
 
 
-@prueba("GET /api/events devuelve incidencias (con SERVER_ADDED)")
+@prueba("GET /api/eventos devuelve incidencias (con SERVIDOR_ANADIDO)")
 def _():
-    c, d = peticion("GET", "/api/events?limit=50")
+    c, d = peticion("GET", "/api/eventos?limite=50")
     assert c == 200 and isinstance(d, list), c
-    assert any(e["tipo"] == "SERVER_ADDED" and e.get("texto") == "Prueba" for e in d), "no está SERVER_ADDED"
+    assert any(e["tipo"] == "SERVIDOR_ANADIDO" and e.get("texto") == "Prueba" for e in d), "no está SERVIDOR_ANADIDO"
 
 
 @prueba("PUT /api/config cambia y valida")
@@ -148,18 +148,18 @@ def _():
     peticion("PUT", "/api/config", {"intervalo": antes["intervalo"], "umbralFallos": antes["umbralFallos"]})
 
 
-@prueba("DELETE /api/servers/{id} -> 204 y desaparece")
+@prueba("DELETE /api/servidores/{id} -> 204 y desaparece")
 def _():
     assert creado, "no se creó"
-    c, _ = peticion("DELETE", f"/api/servers/{creado['id']}")
+    c, _ = peticion("DELETE", f"/api/servidores/{creado['id']}")
     assert c == 204, c
-    _, lista = peticion("GET", "/api/servers")
+    _, lista = peticion("GET", "/api/servidores")
     assert all(s["id"] != creado["id"] for s in lista), "sigue en la lista"
 
 
 @prueba("DELETE de un id inexistente -> 404")
 def _():
-    c, _ = peticion("DELETE", "/api/servers/9999")
+    c, _ = peticion("DELETE", "/api/servidores/9999")
     assert c == 404, c
 
 

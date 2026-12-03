@@ -3,20 +3,20 @@
 El ESP32 sirve una API en JSON en `http://<IP-del-ESP32>/` (la IP sale por el
 monitor serie al conectar). El servidor es **asíncrono** (ESPAsyncWebServer):
 cada petición es un callback que se ejecuta en la tarea de AsyncTCP, nuestra
-*WebTask*, y además se publica como evento `HTTP_REQUEST`.
+*TareaWeb*, y además se publica como evento `PETICION_HTTP`.
 
 | Método | Ruta                | Respuesta                                  |
 | ------ | ------------------- | ------------------------------------------ |
 | GET    | `/`                 | Página principal                           |
-| GET    | `/api/servers`      | `200` lista de servidores                  |
-| POST   | `/api/servers`      | `201` servidor creado · `400` datos no válidos |
-| DELETE | `/api/servers/{id}` | `204` eliminado · `404` no existe          |
-| GET    | `/api/events`       | `200` últimas incidencias (`?limit=N`)     |
-| POST   | `/api/check`        | `202` comprobación solicitada · `503` sin WiFi |
-| GET    | `/api/status`       | `200` estado del ESP32                     |
+| GET    | `/api/servidores`      | `200` lista de servidores                  |
+| POST   | `/api/servidores`      | `201` servidor creado · `400` datos no válidos |
+| DELETE | `/api/servidores/{id}` | `204` eliminado · `404` no existe          |
+| GET    | `/api/eventos`       | `200` últimas incidencias (`?limite=N`)     |
+| POST   | `/api/comprobar`        | `202` comprobación solicitada · `503` sin WiFi |
+| GET    | `/api/estado`       | `200` estado del ESP32                     |
 | GET    | `/api/config`       | `200` configuración                        |
 | PUT    | `/api/config`       | `200` configuración cambiada · `400`       |
-| POST   | `/api/telegram/test` | `202` mensaje de prueba en cola · `503` desactivado ([telegram.md](telegram.md)) |
+| POST   | `/api/telegram/prueba` | `202` mensaje de prueba en cola · `503` desactivado ([telegram.md](telegram.md)) |
 
 ## Formato de un servidor
 
@@ -32,7 +32,7 @@ cada petición es un callback que se ejecuta en la tarea de AsyncTCP, nuestra
   "timeout": 3000,
   "umbralLatencia": 300,
   "remoto": false,
-  "estado": "ONLINE",
+  "estado": "EN_LINEA",
   "fallos": 0,
   "latencia": 24,
   "codigoHttp": 200,
@@ -42,8 +42,8 @@ cada petición es un callback que se ejecuta en la tarea de AsyncTCP, nuestra
 }
 ```
 
-`estado`: `UNKNOWN`, `ONLINE`, `FAILING` (fallando, sin confirmar), `OFFLINE`
-o `PAUSED` (no se pudo comprobar por falta de Internet). En `historial`,
+`estado`: `DESCONOCIDO`, `EN_LINEA`, `FALLANDO` (fallando, sin confirmar), `CAIDO`
+o `EN_PAUSA` (no se pudo comprobar por falta de Internet). En `historial`,
 `null` es una comprobación fallida.
 
 ## Probar desde PowerShell
@@ -51,19 +51,19 @@ o `PAUSED` (no se pudo comprobar por falta de Internet). En `historial`,
 ```powershell
 $esp = "http://192.168.1.50"   # IP de tu ESP32
 
-Invoke-RestMethod "$esp/api/servers"
-Invoke-RestMethod "$esp/api/status"
+Invoke-RestMethod "$esp/api/servidores"
+Invoke-RestMethod "$esp/api/estado"
 
 # Añadir un servidor remoto
 $body = '{"nombre":"Google","host":"www.google.com","puerto":443,"tipo":"HTTPS","umbralLatencia":1500}'
-Invoke-RestMethod "$esp/api/servers" -Method Post -Body $body -ContentType "application/json"
+Invoke-RestMethod "$esp/api/servidores" -Method Post -Body $body -ContentType "application/json"
 
 # Puerto incorrecto -> 400 con el motivo
-Invoke-RestMethod "$esp/api/servers" -Method Post -ContentType "application/json" `
+Invoke-RestMethod "$esp/api/servidores" -Method Post -ContentType "application/json" `
   -Body '{"nombre":"Malo","host":"1.2.3.4","puerto":70000}'
 
-Invoke-RestMethod "$esp/api/servers/6" -Method Delete
-Invoke-RestMethod "$esp/api/check" -Method Post
+Invoke-RestMethod "$esp/api/servidores/6" -Method Delete
+Invoke-RestMethod "$esp/api/comprobar" -Method Post
 Invoke-RestMethod "$esp/api/config" -Method Put -ContentType "application/json" `
   -Body '{"intervalo":15000,"umbralFallos":2}'
 ```

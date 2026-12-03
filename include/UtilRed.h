@@ -5,23 +5,23 @@
 #include <stdio.h>
 #include <string.h>
 
-namespace netutils {
+namespace utilred {
 
 // Intenta leer una IPv4 "a.b.c.d". Devuelve false si no lo es.
-inline bool parseIPv4(const char* s, uint8_t out[4]) {
+inline bool analizarIPv4(const char* s, uint8_t salida[4]) {
     unsigned a, b, c, d;
     char extra;
     if (sscanf(s, "%u.%u.%u.%u%c", &a, &b, &c, &d, &extra) != 4) return false;
     if (a > 255 || b > 255 || c > 255 || d > 255) return false;
-    out[0] = a; out[1] = b; out[2] = c; out[3] = d;
+    salida[0] = a; salida[1] = b; salida[2] = c; salida[3] = d;
     return true;
 }
 
 // ¿El host está en nuestra red local (no necesita Internet para llegar)?
 // IPs privadas (RFC 1918), enlace local, loopback y nombres .local (mDNS).
-inline bool isLocalHost(const char* host) {
+inline bool esHostLocal(const char* host) {
     uint8_t ip[4];
-    if (parseIPv4(host, ip)) {
+    if (analizarIPv4(host, ip)) {
         if (ip[0] == 10) return true;
         if (ip[0] == 172 && ip[1] >= 16 && ip[1] <= 31) return true;
         if (ip[0] == 192 && ip[1] == 168) return true;
@@ -35,7 +35,7 @@ inline bool isLocalHost(const char* host) {
 }
 
 // Validación de un nombre de host o IP introducido por el usuario.
-inline bool isValidHost(const char* host) {
+inline bool esHostValido(const char* host) {
     size_t n = strlen(host);
     if (n == 0 || n > 63) return false;
     for (size_t i = 0; i < n; i++) {
@@ -47,4 +47,4 @@ inline bool isValidHost(const char* host) {
     return host[0] != '.' && host[0] != '-' && host[n - 1] != '.' && host[n - 1] != '-';
 }
 
-}  // namespace netutils
+}  // namespace utilred

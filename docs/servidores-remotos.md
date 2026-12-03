@@ -15,14 +15,14 @@ y un tipo de comprobación:
 | `tipo`   | `TCP`, `HTTP`, `HTTPS`     | HTTPS con `WiFiClientSecure`            |
 | `ruta`   | `/health`                  | Solo para HTTP/HTTPS                    |
 
-Nuevos eventos a añadir en `EventType`:
+Nuevos eventos a añadir en `TipoEvento`:
 
-- `DNS_FAILED`: no se puede resolver el dominio (no implica que el servidor esté caído).
-- `INTERNET_DOWN`: el WiFi está bien pero no hay salida a Internet (se detecta
+- `DNS_FALLIDO`: no se puede resolver el dominio (no implica que el servidor esté caído).
+- `INTERNET_CAIDO`: el WiFi está bien pero no hay salida a Internet (se detecta
   comprobando un objetivo de referencia, p. ej. `1.1.1.1:53`).
 
 Así distinguimos tres causas distintas: sin WiFi, sin Internet y servidor caído.
-Si no hay Internet, los servidores remotos pasan a `UNKNOWN`, no a `OFFLINE`.
+Si no hay Internet, los servidores remotos pasan a `DESCONOCIDO`, no a `CAIDO`.
 
 ## Casos según dónde esté el servidor
 
@@ -45,8 +45,8 @@ Si no hay Internet, los servidores remotos pasan a `UNKNOWN`, no a `OFFLINE`.
 ## Impacto en las fases
 
 - **Fase 4:** soportar `host` con DNS y el tipo `HTTPS`.
-- **Fase 5:** añadir `DNS_FAILED` e `INTERNET_DOWN`.
+- **Fase 5:** añadir `DNS_FALLIDO` e `INTERNET_CAIDO`.
 - **Fase 6:** timeouts mayores para remotos (la latencia por Internet es más alta) y
-  umbral de `HIGH_LATENCY` configurable por servidor.
+  umbral de `LATENCIA_ALTA` configurable por servidor.
 - **Fase 10:** nuevas pruebas: dominio inexistente, cortar Internet sin cortar WiFi,
   servidor remoto caído.

@@ -7,47 +7,47 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
+  <header class="barra-superior">
+    <div class="marca">
       <span class="logo" aria-hidden="true"></span>
       <h1>ServerWatch32</h1>
       <span class="version" id="version"></span>
     </div>
-    <div class="pills">
-      <span class="pill" id="pill-ws" title="Conexión en tiempo real con el ESP32">Conectando…</span>
-      <span class="pill" id="pill-wifi">WiFi</span>
-      <span class="pill" id="pill-internet">Internet</span>
-      <span class="pill muted" id="pill-uptime"></span>
+    <div class="pildoras">
+      <span class="pildora" id="pildora-ws" title="Conexión en tiempo real con el ESP32">Conectando…</span>
+      <span class="pildora" id="pildora-wifi">WiFi</span>
+      <span class="pildora" id="pildora-internet">Internet</span>
+      <span class="pildora tenue" id="pildora-uptime"></span>
     </div>
   </header>
 
   <main>
-    <section class="summary">
-      <div class="stat"><span class="stat-label">Servicios</span><span class="stat-value" id="stat-total">–</span></div>
-      <div class="stat ok"><span class="stat-label">Operativos</span><span class="stat-value" id="stat-up">–</span></div>
-      <div class="stat warn"><span class="stat-label">Fallando / en pausa</span><span class="stat-value" id="stat-warn">–</span></div>
-      <div class="stat bad"><span class="stat-label">Caídos</span><span class="stat-value" id="stat-down">–</span></div>
+    <section class="resumen">
+      <div class="dato"><span class="dato-etiqueta">Servicios</span><span class="dato-valor" id="dato-total">–</span></div>
+      <div class="dato ok"><span class="dato-etiqueta">Operativos</span><span class="dato-valor" id="dato-en-linea">–</span></div>
+      <div class="dato atencion"><span class="dato-etiqueta">Fallando / en pausa</span><span class="dato-valor" id="dato-atencion">–</span></div>
+      <div class="dato mal"><span class="dato-etiqueta">Caídos</span><span class="dato-valor" id="dato-caidos">–</span></div>
     </section>
 
-    <section class="panel chart-panel">
-      <div class="panel-head">
+    <section class="panel panel-grafica">
+      <div class="panel-cabecera">
         <h2>Tiempo de respuesta</h2>
-        <div class="legend" id="legend"></div>
+        <div class="leyenda" id="leyenda"></div>
       </div>
-      <canvas id="chart" height="220"></canvas>
+      <canvas id="grafica" height="220"></canvas>
     </section>
 
-    <div class="columns">
+    <div class="columnas">
       <section class="panel">
-        <div class="panel-head">
+        <div class="panel-cabecera">
           <h2>Servidores</h2>
-          <button class="btn" id="btn-check">Comprobar ahora</button>
+          <button class="boton" id="boton-comprobar">Comprobar ahora</button>
         </div>
-        <div id="servers" class="servers"></div>
+        <div id="servidores" class="servidores"></div>
 
-        <details class="add-form">
+        <details class="formulario-anadir">
           <summary>Añadir servidor</summary>
-          <form id="form-add" autocomplete="off">
+          <form id="form-anadir" autocomplete="off">
             <label>Nombre <input name="nombre" required maxlength="40" placeholder="Apache"></label>
             <label>Host (IP o dominio) <input name="host" required maxlength="63" placeholder="192.168.1.10 o example.com"></label>
             <label>Puerto <input name="puerto" type="number" required min="1" max="65535" value="80"></label>
@@ -56,36 +56,36 @@
                 <option>TCP</option><option selected>HTTP</option><option>HTTPS</option>
               </select>
             </label>
-            <label class="only-http">Ruta <input name="ruta" value="/" maxlength="60"></label>
+            <label class="solo-http">Ruta <input name="ruta" value="/" maxlength="60"></label>
             <label>Umbral de latencia (ms) <input name="umbralLatencia" type="number" min="1" value="500"></label>
             <label>Timeout (ms) <input name="timeout" type="number" min="500" max="10000" value="3000"></label>
-            <div class="form-actions">
-              <button class="btn primary" type="submit">Añadir</button>
-              <span class="form-msg" id="add-msg"></span>
+            <div class="form-acciones">
+              <button class="boton principal" type="submit">Añadir</button>
+              <span class="form-mensaje" id="mensaje-anadir"></span>
             </div>
           </form>
         </details>
       </section>
 
       <section class="panel">
-        <div class="panel-head"><h2>Últimos eventos</h2></div>
-        <ol id="events" class="events"></ol>
+        <div class="panel-cabecera"><h2>Últimos eventos</h2></div>
+        <ol id="eventos" class="eventos"></ol>
       </section>
     </div>
 
     <section class="panel">
-      <div class="panel-head"><h2>Configuración</h2></div>
-      <form id="form-config" class="config-form">
+      <div class="panel-cabecera"><h2>Configuración</h2></div>
+      <form id="form-config" class="formulario-config">
         <label>Intervalo de comprobación (s) <input name="intervalo" type="number" min="5" max="3600"></label>
         <label>Fallos seguidos para declarar caída <input name="umbralFallos" type="number" min="1" max="10"></label>
-        <button class="btn" type="submit">Guardar</button>
-        <span class="form-msg" id="config-msg"></span>
+        <button class="boton" type="submit">Guardar</button>
+        <span class="form-mensaje" id="mensaje-config"></span>
       </form>
-      <p class="sys" id="sys"></p>
+      <p class="sistema" id="sistema"></p>
     </section>
   </main>
 
-  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <div id="avisos" class="avisos" aria-live="polite"></div>
   <script src="script.js"></script>
 </body>
 </html>

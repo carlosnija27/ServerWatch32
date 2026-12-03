@@ -50,7 +50,7 @@ WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
 
 # ---------------------------------------------------------------------------
-# Avisos por Telegram (equivalente a TelegramNotifier)
+# Avisos por Telegram (equivalente a NotificadorTelegram)
 # ---------------------------------------------------------------------------
 class Telegram:
     def __init__(self, token, chat):
@@ -72,7 +72,7 @@ class Telegram:
             self.cola.put_nowait(html)
             return True
         except queue.Full:
-            print("[WARN] Telegram: cola llena, se pierde un aviso")
+            print("[AVISO] Telegram: cola llena, se pierde un aviso")
             return False
 
     def tarea(self):
@@ -86,7 +86,7 @@ class Telegram:
                 urllib.request.urlopen(req, timeout=10).read()
                 self.enviados += 1
             except Exception as e:  # noqa: BLE001 - solo se informa
-                print(f"[WARN] Telegram: no se pudo enviar ({e})")
+                print(f"[AVISO] Telegram: no se pudo enviar ({e})")
             time.sleep(1.1)  # Telegram limita a ~1 mensaje/s por chat
 
     def avisar(self, sim, ev):
@@ -95,7 +95,7 @@ class Telegram:
         s = sim.buscar(sid) if sid >= 0 else None
         nombre = esc(s.nombre if s else ev["texto"])
         hora = time.strftime("%d/%m %H:%M:%S")
-        if t == "SERVER_DOWN":
+        if t == "SERVIDOR_CAIDO":
             self.caido_desde[sid] = time.time()
             detalle = ""
             if s:
@@ -103,23 +103,23 @@ class Telegram:
                 detalle = (f"<code>{esc(c['host'])}:{c['puerto']}</code> ({c['tipo']}, "
                            f"{'remoto' if s.remoto() else 'local'})\nMotivo: sin respuesta\n")
             self.encolar(f"🔴 <b>{nombre} está caído</b>\n{detalle}Hora: {hora}")
-        elif t == "SERVER_RECOVERED":
+        elif t == "SERVIDOR_RECUPERADO":
             msg = f"🟢 <b>{nombre} vuelve a funcionar</b>\n"
             if sid in self.caido_desde:
                 msg += f"Estuvo caído {duracion(time.time() - self.caido_desde.pop(sid))}\n"
             self.encolar(msg + f"Latencia: {ev['valor']} ms · {hora}")
-        elif t == "CHECK_COMPLETED" and not getattr(self, "_arranque_avisado", False):
+        elif t == "COMPROBACION_COMPLETADA" and not getattr(self, "_arranque_avisado", False):
             self._arranque_avisado = True
             self.encolar(f"🔄 <b>ServerWatch32 se ha reiniciado</b>\nMotivo: simulador · versión {VERSION}\n"
                          f"En línea: {ev['valor']} de {len(sim.servidores)} servidores")
-        elif t == "INTERNET_DOWN":
+        elif t == "INTERNET_CAIDO":
             self.caido_desde.setdefault("internet", time.time())
-        elif t == "INTERNET_UP" and "internet" in self.caido_desde:
+        elif t == "INTERNET_RECUPERADO" and "internet" in self.caido_desde:
             self.encolar("🌐 <b>Internet recuperado</b>\nEstuvo sin salida "
                          + duracion(time.time() - self.caido_desde.pop("internet")))
-        elif t == "WIFI_DISCONNECTED":
+        elif t == "WIFI_DESCONECTADO":
             self.caido_desde.setdefault("wifi", time.time())
-        elif t == "WIFI_RECONNECTED" and "wifi" in self.caido_desde:
+        elif t == "WIFI_RECONECTADO" and "wifi" in self.caido_desde:
             self.encolar("📶 <b>WiFi recuperado</b>\nEstuvo sin conexión "
                          + duracion(time.time() - self.caido_desde.pop("wifi")))
 
@@ -138,7 +138,7 @@ def duracion(seg):
 
 
 # ---------------------------------------------------------------------------
-# Modelo (equivalente a MonitoredServer + ServerStateMachine)
+# Modelo (equivalente a ServidorMonitorizado + MaquinaEstados)
 # ---------------------------------------------------------------------------
 def es_local(host):
     try:
@@ -153,7 +153,7 @@ class Servidor:
         self.cfg = dict(id=id, nombre=nombre, host=host, puerto=puerto, tipo=tipo, ruta=ruta,
                         timeout=timeout, umbralLatencia=umbral)
         self.base = base if es_local(host) else base * 6
-        self.estado = "UNKNOWN"
+        self.estado = "DESCONOCIDO"
         self.fallos = 0
         self.latencia = None
         self.error = None
@@ -195,31 +195,31 @@ class Servidor:
         self.historial = (self.historial + [lat if ok else None])[-HISTORY:]
         if ok:
             self.fallos = 0
-            anterior, self.estado = self.estado, "ONLINE"
-            return {"UNKNOWN": "BECAME_UP", "OFFLINE": "RECOVERED", "FAILING": "FALSE_ALARM"}.get(anterior)
+            anterior, self.estado = self.estado, "EN_LINEA"
+            return {"DESCONOCIDO": "PASA_A_EN_LINEA", "CAIDO": "RECUPERADO", "FALLANDO": "FALSA_ALARMA"}.get(anterior)
         self.fallos += 1
-        if self.estado in ("ONLINE", "FAILING", "UNKNOWN"):
+        if self.estado in ("EN_LINEA", "FALLANDO", "DESCONOCIDO"):
             if self.fallos >= umbral_fallos:
-                self.estado = "OFFLINE"
-                return "BECAME_DOWN"
-            if self.estado == "ONLINE":
-                self.estado = "FAILING"
-                return "SUSPECT"
+                self.estado = "CAIDO"
+                return "PASA_A_CAIDO"
+            if self.estado == "EN_LINEA":
+                self.estado = "FALLANDO"
+                return "SOSPECHA"
         return None
 
-    def to_json(self, history=True):
+    def a_json(self, con_historial=True):
         d = dict(self.cfg)
         if d["tipo"] == "TCP":
             d.pop("ruta")
         d.update(ip=d["host"], remoto=self.remoto(),
-                 estado="PAUSED" if self.en_pausa else self.estado,
-                 fallos=self.fallos, latencia=self.latencia if self.estado == "ONLINE" or self.latencia else None,
+                 estado="EN_PAUSA" if self.en_pausa else self.estado,
+                 fallos=self.fallos, latencia=self.latencia if self.estado == "EN_LINEA" or self.latencia else None,
                  latenciaAlta=self.latencia_alta, ultimaComprobacion=self.ultima)
         if self.error and self.latencia is None:
             d["error"] = self.error
         if self.codigo:
             d["codigoHttp"] = self.codigo
-        if history:
+        if con_historial:
             d["historial"] = list(self.historial)
         return d
 
@@ -247,10 +247,10 @@ class Simulador:
             Servidor(5, "DNS Cloudflare", "1.1.1.1", 53, timeout=5000, umbral=300, base=3),
         ]
         self.despertar = threading.Event()
-        self.publicar("SYSTEM_BOOT", texto=VERSION, difundir=False)
+        self.publicar("SISTEMA_ARRANCADO", texto=VERSION, difundir=False)
         for s in self.servidores:
-            self.publicar("SERVER_ADDED", s.id, s.cfg["puerto"], s.nombre, difundir=False)
-        self.publicar("IP_OBTAINED", difundir=False)
+            self.publicar("SERVIDOR_ANADIDO", s.id, s.cfg["puerto"], s.nombre, difundir=False)
+        self.publicar("IP_OBTENIDA", difundir=False)
 
     # -- eventos -------------------------------------------------------------
     def publicar(self, tipo, servidor=-1, valor=0, texto="", difundir=True):
@@ -260,18 +260,18 @@ class Simulador:
             ev["servidor"] = servidor
         ev["descripcion"] = describir(ev)
         self.publicados += 1
-        print(f"[EVENT] {ev['descripcion']}")
+        print(f"[EVENTO] {ev['descripcion']}")
         if self.telegram:
             self.telegram.avisar(self, ev)
-        incidencias = {"CHECK_REQUESTED", "CHECK_COMPLETED", "TIMER_EXPIRED", "HTTP_REQUEST", "WIFI_CONNECTED"}
+        incidencias = {"COMPROBACION_SOLICITADA", "COMPROBACION_COMPLETADA", "TEMPORIZADOR_VENCIDO", "PETICION_HTTP", "WIFI_CONECTADO"}
         if tipo not in incidencias:
             with self.lock:
                 self.eventos = ([ev] + self.eventos)[:50]
         if difundir:
             self.difundir({"tipo": "evento", "datos": ev})
-            if tipo in ("CHECK_COMPLETED", "SERVER_ADDED", "SERVER_REMOVED"):
+            if tipo in ("COMPROBACION_COMPLETADA", "SERVIDOR_ANADIDO", "SERVIDOR_ELIMINADO"):
                 self.difundir({"tipo": "servidores", "datos": self.lista()})
-            if tipo in ("CHECK_COMPLETED", "INTERNET_DOWN", "INTERNET_UP"):
+            if tipo in ("COMPROBACION_COMPLETADA", "INTERNET_CAIDO", "INTERNET_RECUPERADO"):
                 self.difundir({"tipo": "estado", "datos": self.estado()})
 
     def difundir(self, msg):
@@ -288,7 +288,7 @@ class Simulador:
     # -- consultas -------------------------------------------------------------
     def lista(self):
         with self.lock:
-            return [s.to_json() for s in self.servidores]
+            return [s.a_json() for s in self.servidores]
 
     def estado(self):
         return {
@@ -303,18 +303,18 @@ class Simulador:
             "clientesWeb": len(self.clientes),
         }
 
-    # -- bucle de comprobaciones (MonitorTask) ---------------------------------
+    # -- bucle de comprobaciones (TareaMonitor) ---------------------------------
     def bucle(self):
         while True:
             self.despertar.wait(self.intervalo / 1000)
             self.despertar.clear()
             if not self.wifi:
-                print("[WARN] Sin WiFi: se omite la comprobación")
+                print("[AVISO] Sin WiFi: se omite la comprobación")
                 continue
             self.ronda()
 
     def ronda(self):
-        self.publicar("CHECK_REQUESTED")
+        self.publicar("COMPROBACION_SOLICITADA")
         self.comprobando = True
         time.sleep(0.6)
         online = 0
@@ -329,19 +329,19 @@ class Simulador:
                 t = s.aplicar(ok, lat, err, cod, self.umbral_fallos)
             if ok:
                 online += 1
-            ev = {"BECAME_UP": "SERVER_UP", "RECOVERED": "SERVER_RECOVERED", "BECAME_DOWN": "SERVER_DOWN"}.get(t)
+            ev = {"PASA_A_EN_LINEA": "SERVIDOR_EN_LINEA", "RECUPERADO": "SERVIDOR_RECUPERADO", "PASA_A_CAIDO": "SERVIDOR_CAIDO"}.get(t)
             if ev:
                 self.publicar(ev, s.id, lat or 0, s.nombre)
-            if s.estado == "ONLINE":
+            if s.estado == "EN_LINEA":
                 alta = lat > s.cfg["umbralLatencia"]
                 if alta and not s.latencia_alta:
-                    self.publicar("HIGH_LATENCY", s.id, lat, s.nombre)
+                    self.publicar("LATENCIA_ALTA", s.id, lat, s.nombre)
                 elif not alta and s.latencia_alta:
-                    self.publicar("LATENCY_NORMAL", s.id, lat, s.nombre)
+                    self.publicar("LATENCIA_NORMAL", s.id, lat, s.nombre)
                 s.latencia_alta = alta
         self.rondas += 1
         self.comprobando = False
-        self.publicar("CHECK_COMPLETED", valor=online)
+        self.publicar("COMPROBACION_COMPLETADA", valor=online)
 
     # -- gestión --------------------------------------------------------------
     def anadir(self, body):
@@ -357,7 +357,7 @@ class Simulador:
                          int(body.get("timeout", 3000)), int(body.get("umbralLatencia", 500)),
                          base=random.randint(8, 40))
             self.servidores.append(s)
-        self.publicar("SERVER_ADDED", s.id, s.cfg["puerto"], s.nombre)
+        self.publicar("SERVIDOR_ANADIDO", s.id, s.cfg["puerto"], s.nombre)
         self.despertar.set()
         return s, None
 
@@ -367,7 +367,7 @@ class Simulador:
             if not s:
                 return False
             self.servidores.remove(s)
-        self.publicar("SERVER_REMOVED", sid, 0, s.nombre)
+        self.publicar("SERVIDOR_ELIMINADO", sid, 0, s.nombre)
         return True
 
     def buscar(self, sid):
@@ -378,11 +378,11 @@ def describir(ev):
     s = ev["tipo"]
     if ev.get("texto"):
         s += " - " + ev["texto"]
-    if ev["tipo"] in ("SERVER_UP", "SERVER_RECOVERED", "HIGH_LATENCY", "LATENCY_NORMAL"):
+    if ev["tipo"] in ("SERVIDOR_EN_LINEA", "SERVIDOR_RECUPERADO", "LATENCIA_ALTA", "LATENCIA_NORMAL"):
         s += f" ({ev['valor']} ms)"
-    if ev["tipo"] == "CHECK_COMPLETED":
+    if ev["tipo"] == "COMPROBACION_COMPLETADA":
         s += f" ({ev['valor']} en línea)"
-    if ev["tipo"] == "CONFIG_CHANGED":
+    if ev["tipo"] == "CONFIG_CAMBIADA":
         s += f" (intervalo {ev['valor'] // 1000} s)"
     return s
 
@@ -458,7 +458,7 @@ TIPOS = {".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "applic
          ".json": "application/json", ".ico": "image/x-icon", ".svg": "image/svg+xml"}
 
 
-class Handler(BaseHTTPRequestHandler):
+class Manejador(BaseHTTPRequestHandler):
     sim: Simulador = None
     protocol_version = "HTTP/1.1"
 
@@ -487,7 +487,7 @@ class Handler(BaseHTTPRequestHandler):
             return None
 
     def peticion(self):
-        self.sim.publicar("HTTP_REQUEST", texto=f"{self.command} {self.path}"[:47], difundir=False)
+        self.sim.publicar("PETICION_HTTP", texto=f"{self.command} {self.path}"[:47], difundir=False)
 
     # -- métodos --------------------------------------------------------------
     def do_OPTIONS(self):
@@ -504,13 +504,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.websocket()
         if path.startswith("/api/"):
             self.peticion()
-        if path == "/api/servers":
+        if path == "/api/servidores":
             return self.responder(200, self.sim.lista())
-        if path == "/api/events":
+        if path == "/api/eventos":
             m = re.search(r"limit=(\d+)", self.path)
             limit = min(int(m.group(1)), 50) if m else 50
             return self.responder(200, self.sim.eventos[:limit])
-        if path == "/api/status":
+        if path == "/api/estado":
             return self.responder(200, self.sim.estado())
         if path == "/api/config":
             return self.responder(200, {"intervalo": self.sim.intervalo, "umbralFallos": self.sim.umbral_fallos,
@@ -522,10 +522,10 @@ class Handler(BaseHTTPRequestHandler):
         sim = self.sim
         if path.startswith("/api/"):
             self.peticion()
-        if path == "/api/servers":
+        if path == "/api/servidores":
             s, err = sim.anadir(self.cuerpo())
-            return self.error(400, err) if err else self.responder(201, s.to_json(False))
-        if path == "/api/check":
+            return self.error(400, err) if err else self.responder(201, s.a_json(False))
+        if path == "/api/comprobar":
             if not sim.wifi:
                 return self.error(503, "Sin WiFi")
             sim.despertar.set()
@@ -538,7 +538,7 @@ class Handler(BaseHTTPRequestHandler):
             s.vivo = m.group(1) != "caer"
             s.lento = m.group(1) == "lento"
             return self.responder(200, {"ok": True, "servidor": s.nombre, "accion": m.group(1)})
-        if path == "/api/telegram/test":
+        if path == "/api/telegram/prueba":
             if not sim.telegram.activo():
                 return self.error(503, "Avisos por Telegram desactivados (faltan token y chat_id)")
             if not sim.telegram.encolar("✅ <b>Prueba de ServerWatch32</b>\nLos avisos por Telegram funcionan."):
@@ -546,7 +546,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.responder(202, {"mensaje": "Mensaje de prueba en cola"})
         if path == "/sim/internet":
             sim.internet = not sim.internet
-            sim.publicar("INTERNET_UP" if sim.internet else "INTERNET_DOWN")
+            sim.publicar("INTERNET_RECUPERADO" if sim.internet else "INTERNET_CAIDO")
             return self.responder(200, {"internet": sim.internet})
         if path == "/sim/wifi":
             threading.Thread(target=corte_wifi, args=(sim,), daemon=True).start()
@@ -566,12 +566,12 @@ class Handler(BaseHTTPRequestHandler):
             if not 1 <= int(b["umbralFallos"]) <= 10:
                 return self.error(400, "El umbral de fallos debe estar entre 1 y 10")
             self.sim.umbral_fallos = int(b["umbralFallos"])
-        self.sim.publicar("CONFIG_CHANGED", valor=self.sim.intervalo)
+        self.sim.publicar("CONFIG_CAMBIADA", valor=self.sim.intervalo)
         self.sim.despertar.set()
         self.do_GET()
 
     def do_DELETE(self):
-        m = re.fullmatch(r"/api/servers/(.+)", self.path)
+        m = re.fullmatch(r"/api/servidores/(.+)", self.path)
         if not m:
             return self.error(404, "Ruta no encontrada: " + self.path)
         self.peticion()
@@ -629,10 +629,10 @@ class Handler(BaseHTTPRequestHandler):
 
 def corte_wifi(sim):
     sim.wifi = False
-    sim.publicar("WIFI_DISCONNECTED")
+    sim.publicar("WIFI_DESCONECTADO")
     time.sleep(15)
     sim.wifi = True
-    sim.publicar("WIFI_RECONNECTED")
+    sim.publicar("WIFI_RECONECTADO")
     sim.despertar.set()
 
 
@@ -648,11 +648,11 @@ def main():
 
     Simulador.telegram = Telegram(args.telegram_token, args.telegram_chat)
     sim = Simulador(args.intervalo)
-    Handler.sim = sim
+    Manejador.sim = sim
     threading.Thread(target=sim.bucle, daemon=True).start()
     sim.despertar.set()  # Primera ronda nada más arrancar
 
-    srv = ThreadingHTTPServer(("0.0.0.0", args.puerto), Handler)
+    srv = ThreadingHTTPServer(("0.0.0.0", args.puerto), Manejador)
     srv.daemon_threads = True
     print(f"[INFO] Simulador de ServerWatch32 en http://localhost:{args.puerto}/")
     print("[INFO] Ctrl+C para salir")
