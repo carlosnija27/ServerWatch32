@@ -1,2 +1,5 @@
 # Los scripts de la VM deben llevar finales de línea LF o bash fallará en Ubuntu.
 *.sh text eol=lf
+
+# Los .h del proyecto son C++ (para las estadísticas de lenguajes de GitHub)
+*.h linguist-language=C++
