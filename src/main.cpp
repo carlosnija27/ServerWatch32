@@ -1,11 +1,11 @@
 #include <Arduino.h>
-#include <freertos/timers.h>
 
 #include "Version.h"
 #include "Log.h"
 #include "EventManager.h"
 #include "WiFiManager.h"
 #include "ServerMonitor.h"
+#include "CheckScheduler.h"
 #include "AlertManager.h"
 #include "LogManager.h"
 
@@ -20,18 +20,16 @@
 #define VM_HOST "192.168.1.10"
 #endif
 
-static constexpr uint32_t CHECK_INTERVAL_MS = 10000;
-
 EventManager events;
 WiFiManager wifi;
 ServerMonitor monitor;
+CheckScheduler scheduler;
 AlertManager alerts;
 LogManager logs;
-TimerHandle_t checkTimer;
 
 // ---------------------------------------------------------------------------
-// Handlers propios de main. Cada uno hace una sola cosa y lo registra el
-// EventManager: nunca se llaman directamente entre ellos.
+// Handlers de main. Cada uno hace una sola cosa y lo registra el EventManager:
+// nunca se llaman directamente entre ellos.
 // ---------------------------------------------------------------------------
 
 // TIMER_EXPIRED -> CHECK_REQUESTED (solo si hay red: sin WiFi no tiene
@@ -44,42 +42,56 @@ void onTimerExpired(const Event&) {
     }
 }
 
-// CHECK_REQUESTED -> ronda de comprobaciones.
+// CHECK_REQUESTED -> despierta a MonitorTask (no bloquea el event loop).
 void onCheckRequested(const Event&) {
-    monitor.checkAll();
+    monitor.requestCheck();
 }
 
 // Al tener IP: mostrarla, sincronizar la hora y comprobar enseguida.
 void onNetworkReady(const Event& e) {
     LOG_INFO("IP: %s", wifi.getIp().toString().c_str());
     if (e.type == EventType::IP_OBTAINED) {
-        configTime(0, 0, "pool.ntp.org", "time.google.com");
-        setenv("TZ", "CET-1CEST,M3.5.0,M10.5.0/3", 1);  // Hora de España peninsular
-        tzset();
+        configTzTime("CET-1CEST,M3.5.0,M10.5.0/3", "pool.ntp.org", "time.google.com");
     } else {
         LOG_INFO("Se reanuda la monitorización");
     }
     events.publish(EventType::CHECK_REQUESTED);
 }
 
-// Callback del temporizador de FreeRTOS: solo publica el evento.
-void checkTimerCallback(TimerHandle_t) {
-    events.publish(EventType::TIMER_EXPIRED);
+void onCheckCompleted(const Event& e) {
+    LOG_INFO("Ronda completada: %ld de %u en línea", (long)e.value, (unsigned)monitor.count());
 }
 
-void registrarServidores() {
-    // Servicios de la máquina virtual (Fase 3), en la red local.
-    monitor.addServer(MonitoredServer(1, "Apache", VM_HOST, 80, CheckType::HTTP, "/health"));
-    monitor.addServer(MonitoredServer(2, "SSH", VM_HOST, 22));
-    monitor.addServer(MonitoredServer(3, "MySQL", VM_HOST, 3306));
+// ---------------------------------------------------------------------------
+// EventTask: el event loop, en su propia tarea de FreeRTOS.
+// ---------------------------------------------------------------------------
+void eventTask(void*) {
+    for (;;) {
+        events.processNext(portMAX_DELAY);  // Duerme hasta que haya un evento
+    }
+}
 
+void registrarServidoresIniciales() {
+    auto add = [](const char* nombre, const char* host, uint16_t puerto, CheckType tipo,
+                  const char* ruta, uint32_t timeout, uint32_t umbral) {
+        ServerConfig c;
+        c.nombre = nombre;
+        c.host = host;
+        c.puerto = puerto;
+        c.tipo = tipo;
+        c.ruta = ruta;
+        c.timeoutMs = timeout;
+        c.umbralLatencia = umbral;
+        String err;
+        if (!monitor.addServer(c, &err)) LOG_ERROR("%s: %s", nombre, err.c_str());
+    };
+    // Servicios de la máquina virtual (Fase 3), en la red local.
+    add("Apache", VM_HOST, 80, CheckType::HTTP, "/health", 3000, 300);
+    add("SSH", VM_HOST, 22, CheckType::TCP, "/", 3000, 300);
+    add("MySQL", VM_HOST, 3306, CheckType::TCP, "/", 3000, 300);
     // Servidores remotos, fuera de nuestra red (por Internet).
-    MonitoredServer web(4, "example.com", "example.com", 443, CheckType::HTTPS, "/", 5000);
-    web.setUmbralLatencia(1500);  // HTTPS por Internet: el TLS añade tiempo
-    monitor.addServer(web);
-    MonitoredServer dns(5, "DNS Cloudflare", "1.1.1.1", 53, CheckType::TCP, "/", 5000);
-    dns.setUmbralLatencia(300);
-    monitor.addServer(dns);
+    add("example.com", "example.com", 443, CheckType::HTTPS, "/", 5000, 1500);
+    add("DNS Cloudflare", "1.1.1.1", 53, CheckType::TCP, "/", 5000, 300);
 }
 
 void setup() {
@@ -89,30 +101,31 @@ void setup() {
 
     events.begin(32);
 
-    // Suscripciones: aquí se ve todo el comportamiento del sistema de un vistazo.
+    // Suscripciones: aquí se ve el comportamiento del sistema de un vistazo.
     logs.begin(events);    // Todos los eventos -> guardarIncidencia
     alerts.begin(events);  // Caídas, latencia, WiFi -> generarAlerta
-    monitor.begin(events);
     events.subscribe(EventType::TIMER_EXPIRED, onTimerExpired, "onTimerExpired");
     events.subscribe(EventType::CHECK_REQUESTED, onCheckRequested, "onCheckRequested");
     events.subscribe(EventType::IP_OBTAINED, onNetworkReady, "onNetworkReady");
     events.subscribe(EventType::WIFI_RECONNECTED, onNetworkReady, "onNetworkReady");
+    events.subscribe(EventType::CHECK_COMPLETED, onCheckCompleted, "onCheckCompleted");
 
     // Listener de WiFi: traduce sus avisos a eventos publicados en la cola.
     wifi.onEvent([](EventType type) { events.publish(type); });
 
-    registrarServidores();
+    // Tareas
+    xTaskCreatePinnedToCore(eventTask, "EventTask", 8192, nullptr, 3, nullptr, 1);
+    monitor.begin(events, [] { return wifi.isConnected(); });  // Crea MonitorTask
 
-    checkTimer = xTimerCreate("checkTimer", pdMS_TO_TICKS(CHECK_INTERVAL_MS), pdTRUE,
-                              nullptr, checkTimerCallback);
-    xTimerStart(checkTimer, 0);
+    registrarServidoresIniciales();
+    scheduler.begin(events, monitor.getConfig().intervalMs);
 
     LOG_INFO("Conectando al WiFi...");
     wifi.begin(WIFI_SSID, WIFI_PASSWORD);
 }
 
-// Event loop: atiende la reconexión WiFi y procesa la cola de eventos.
+// loop() es la tarea "loopTask" de Arduino: aquí solo vigila el WiFi.
 void loop() {
     wifi.update();
-    events.processNext(pdMS_TO_TICKS(50));
+    vTaskDelay(pdMS_TO_TICKS(100));
 }
