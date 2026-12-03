@@ -9,6 +9,7 @@
 #include "AlertManager.h"
 #include "LogManager.h"
 #include "WebManager.h"
+#include "StorageManager.h"
 
 #if __has_include("secrets.h")
 #include "secrets.h"
@@ -27,6 +28,7 @@ ServerMonitor monitor;
 CheckScheduler scheduler;
 AlertManager alerts;
 LogManager logs;
+StorageManager storage;
 WebManager web({events, monitor, logs, scheduler, wifi});
 
 // ---------------------------------------------------------------------------
@@ -103,6 +105,7 @@ void setup() {
     LOG_INFO("Iniciando ServerWatch32 v%s", SW_VERSION);
 
     events.begin(32);
+    storage.begin();  // Montar LittleFS
 
     // Suscripciones: aquí se ve el comportamiento del sistema de un vistazo.
     logs.begin(events);    // Todos los eventos -> guardarIncidencia
@@ -113,6 +116,7 @@ void setup() {
     events.subscribe(EventType::WIFI_RECONNECTED, onNetworkReady, "onNetworkReady");
     events.subscribe(EventType::CHECK_COMPLETED, onCheckCompleted, "onCheckCompleted");
     web.registerHandlers();  // Eventos -> actualizarWeb (WebSockets)
+    storage.registerHandlers(events, monitor, scheduler);  // Persistencia
 
     // Listener de WiFi: traduce sus avisos a eventos publicados en la cola.
     wifi.onEvent([](EventType type) { events.publish(type); });
@@ -121,8 +125,16 @@ void setup() {
     xTaskCreatePinnedToCore(eventTask, "EventTask", 8192, nullptr, 3, nullptr, 1);
     monitor.begin(events, [] { return wifi.isConnected(); });  // Crea MonitorTask
 
-    registrarServidoresIniciales();
-    scheduler.begin(events, monitor.getConfig().intervalMs);
+    // Recuperar lo guardado en la Flash (o valores por defecto la primera vez).
+    uint32_t intervalo = monitor.getConfig().intervalMs;
+    storage.loadConfig(monitor, intervalo);
+    if (!storage.loadServers(monitor)) {
+        LOG_INFO("Primer arranque: se registran los servidores por defecto");
+        registrarServidoresIniciales();
+    }
+    storage.loadEvents(logs);
+    events.publish(EventType::SYSTEM_BOOT, -1, 0, SW_VERSION);
+    scheduler.begin(events, intervalo);
 
     LOG_INFO("Conectando al WiFi...");
     wifi.begin(WIFI_SSID, WIFI_PASSWORD);

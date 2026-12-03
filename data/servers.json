@@ -1,6 +1,7 @@
 [
-  { "id": 1, "nombre": "Apache (VM local)", "host": "192.168.1.10", "puerto": 80,   "tipo": "HTTP", "ruta": "/" },
-  { "id": 2, "nombre": "SSH (VM local)",    "host": "192.168.1.10", "puerto": 22,   "tipo": "TCP" },
-  { "id": 3, "nombre": "MySQL (VM local)",  "host": "192.168.1.10", "puerto": 3306, "tipo": "TCP" },
-  { "id": 4, "nombre": "Web remota",        "host": "example.com",  "puerto": 443,  "tipo": "HTTPS", "ruta": "/" }
+  { "id": 1, "nombre": "Apache", "host": "192.168.1.10", "puerto": 80, "tipo": "HTTP", "ruta": "/health", "timeout": 3000, "umbralLatencia": 300 },
+  { "id": 2, "nombre": "SSH", "host": "192.168.1.10", "puerto": 22, "tipo": "TCP", "timeout": 3000, "umbralLatencia": 300 },
+  { "id": 3, "nombre": "MySQL", "host": "192.168.1.10", "puerto": 3306, "tipo": "TCP", "timeout": 3000, "umbralLatencia": 300 },
+  { "id": 4, "nombre": "example.com", "host": "example.com", "puerto": 443, "tipo": "HTTPS", "ruta": "/", "timeout": 5000, "umbralLatencia": 1500 },
+  { "id": 5, "nombre": "DNS Cloudflare", "host": "1.1.1.1", "puerto": 53, "tipo": "TCP", "timeout": 5000, "umbralLatencia": 300 }
 ]

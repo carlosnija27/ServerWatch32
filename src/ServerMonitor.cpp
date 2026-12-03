@@ -186,7 +186,7 @@ bool ServerMonitor::validate(const ServerConfig& cfg, String& error) {
     return true;
 }
 
-bool ServerMonitor::addServer(const ServerConfig& cfgIn, String* error) {
+bool ServerMonitor::addServer(const ServerConfig& cfgIn, String* error, bool publish) {
     String err;
     if (!validate(cfgIn, err)) {
         if (error) *error = err;
@@ -208,7 +208,9 @@ bool ServerMonitor::addServer(const ServerConfig& cfgIn, String* error) {
         }
         servers_.emplace_back(cfg, config_.failThreshold);
     }
-    events_->publish(EventType::SERVER_ADDED, cfg.id, cfg.puerto, cfg.nombre.c_str());
+    if (publish) {
+        events_->publish(EventType::SERVER_ADDED, cfg.id, cfg.puerto, cfg.nombre.c_str());
+    }
     return true;
 }
 

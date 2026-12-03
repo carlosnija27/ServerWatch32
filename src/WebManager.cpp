@@ -49,7 +49,7 @@ void WebManager::begin() {
 
     registerApi();
 
-    fsOk_ = LittleFS.begin(true) && LittleFS.exists("/index.html");
+    fsOk_ = LittleFS.exists("/index.html");  // StorageManager ya montó LittleFS
     if (fsOk_) {
         server_.serveStatic("/", LittleFS, "/")
             .setDefaultFile("index.html")
@@ -324,6 +324,8 @@ void WebManager::buildStatus(JsonObject o) {
     JsonObject mem = o["memoria"].to<JsonObject>();
     mem["libre"] = ESP.getFreeHeap();
     mem["minimo"] = ESP.getMinFreeHeap();
+    mem["flashTotal"] = LittleFS.totalBytes();
+    mem["flashUsada"] = LittleFS.usedBytes();
     o["clientesWeb"] = ws_.count();
 }
 
@@ -361,5 +363,6 @@ void WebManager::handlePutConfig(AsyncWebServerRequest* req, JsonVariant& body) 
         }
         d_.monitor.setFailThreshold(n);
     }
+    d_.events.publish(EventType::CONFIG_CHANGED, -1, d_.scheduler.getInterval());
     handleGetConfig(req);
 }

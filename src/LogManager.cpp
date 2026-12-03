@@ -22,6 +22,9 @@ String LogManager::describe(const Event& e) {
         case EventType::CHECK_COMPLETED:
             s += " (" + String(e.value) + " en línea)";
             break;
+        case EventType::CONFIG_CHANGED:
+            s += " (intervalo " + String(e.value / 1000) + " s)";
+            break;
         default:
             break;
     }

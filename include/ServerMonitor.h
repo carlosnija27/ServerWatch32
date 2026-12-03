@@ -42,7 +42,8 @@ public:
     void requestCheck();
 
     // Gestión de servidores (seguras entre tareas).
-    bool addServer(const ServerConfig& cfg, String* error = nullptr);
+    // publish=false al cargar de la Flash (no es un alta nueva).
+    bool addServer(const ServerConfig& cfg, String* error = nullptr, bool publish = true);
     bool removeServer(int id);
     int nextId() const;
     size_t count() const;

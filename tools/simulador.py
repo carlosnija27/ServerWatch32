@@ -147,6 +147,7 @@ class Simulador:
             Servidor(5, "DNS Cloudflare", "1.1.1.1", 53, timeout=5000, umbral=300, base=3),
         ]
         self.despertar = threading.Event()
+        self.publicar("SYSTEM_BOOT", texto=VERSION, difundir=False)
         for s in self.servidores:
             self.publicar("SERVER_ADDED", s.id, s.cfg["puerto"], s.nombre, difundir=False)
         self.publicar("IP_OBTAINED", difundir=False)
@@ -279,6 +280,8 @@ def describir(ev):
         s += f" ({ev['valor']} ms)"
     if ev["tipo"] == "CHECK_COMPLETED":
         s += f" ({ev['valor']} en línea)"
+    if ev["tipo"] == "CONFIG_CHANGED":
+        s += f" (intervalo {ev['valor'] // 1000} s)"
     return s
 
 
@@ -455,6 +458,7 @@ class Handler(BaseHTTPRequestHandler):
             if not 1 <= int(b["umbralFallos"]) <= 10:
                 return self.error(400, "El umbral de fallos debe estar entre 1 y 10")
             self.sim.umbral_fallos = int(b["umbralFallos"])
+        self.sim.publicar("CONFIG_CHANGED", valor=self.sim.intervalo)
         self.sim.despertar.set()
         self.do_GET()
 

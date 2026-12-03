@@ -29,6 +29,8 @@ enum class EventType : uint8_t {
     SERVER_ADDED,
     SERVER_REMOVED,
     HTTP_REQUEST,       // Petición recibida por la API web
+    CONFIG_CHANGED,     // Se ha cambiado la configuración del monitor
+    SYSTEM_BOOT,        // El ESP32 ha arrancado
 
     COUNT               // Número de tipos (no es un evento)
 };
@@ -53,6 +55,8 @@ inline const char* toString(EventType type) {
         case EventType::SERVER_ADDED:      return "SERVER_ADDED";
         case EventType::SERVER_REMOVED:    return "SERVER_REMOVED";
         case EventType::HTTP_REQUEST:      return "HTTP_REQUEST";
+        case EventType::CONFIG_CHANGED:    return "CONFIG_CHANGED";
+        case EventType::SYSTEM_BOOT:       return "SYSTEM_BOOT";
         case EventType::COUNT:             break;
     }
     return "UNKNOWN";
@@ -75,6 +79,8 @@ inline bool isIncident(EventType type) {
         case EventType::DNS_FAILED:
         case EventType::SERVER_ADDED:
         case EventType::SERVER_REMOVED:
+        case EventType::CONFIG_CHANGED:
+        case EventType::SYSTEM_BOOT:
             return true;
         default:
             return false;
