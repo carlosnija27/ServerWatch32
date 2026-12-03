@@ -8,6 +8,7 @@
 #include "CheckScheduler.h"
 #include "AlertManager.h"
 #include "LogManager.h"
+#include "WebManager.h"
 
 #if __has_include("secrets.h")
 #include "secrets.h"
@@ -26,6 +27,7 @@ ServerMonitor monitor;
 CheckScheduler scheduler;
 AlertManager alerts;
 LogManager logs;
+WebManager web({events, monitor, logs, scheduler, wifi});
 
 // ---------------------------------------------------------------------------
 // Handlers de main. Cada uno hace una sola cosa y lo registra el EventManager:
@@ -50,6 +52,7 @@ void onCheckRequested(const Event&) {
 // Al tener IP: mostrarla, sincronizar la hora y comprobar enseguida.
 void onNetworkReady(const Event& e) {
     LOG_INFO("IP: %s", wifi.getIp().toString().c_str());
+    LOG_INFO("Panel web: http://%s/", wifi.getIp().toString().c_str());
     if (e.type == EventType::IP_OBTAINED) {
         configTzTime("CET-1CEST,M3.5.0,M10.5.0/3", "pool.ntp.org", "time.google.com");
     } else {
@@ -119,6 +122,7 @@ void setup() {
 
     registrarServidoresIniciales();
     scheduler.begin(events, monitor.getConfig().intervalMs);
+    web.begin();  // WebTask: la tarea de AsyncTCP atiende las peticiones
 
     LOG_INFO("Conectando al WiFi...");
     wifi.begin(WIFI_SSID, WIFI_PASSWORD);

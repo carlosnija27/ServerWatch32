@@ -1,0 +1,59 @@
+#pragma once
+// Servidor web del ESP32: API REST en JSON.
+//
+// Usa ESPAsyncWebServer, que es asíncrono y dirigido por eventos: cada
+// petición llega como un callback ejecutado en la tarea de AsyncTCP (nuestra
+// "WebTask"). Por eso los handlers deben ser rápidos y no bloquear: leen una
+// copia del estado y, si hay que hacer algo largo (comprobar), publican un
+// evento.
+//
+//   GET    /                   Página principal
+//   GET    /api/servers        Lista de servidores
+//   POST   /api/servers        Añadir servidor (JSON)
+//   DELETE /api/servers/{id}   Eliminar servidor
+//   GET    /api/events         Últimas incidencias (?limit=N)
+//   POST   /api/check          Forzar una comprobación
+//   GET    /api/status         Estado del ESP32
+//   GET    /api/config         Configuración del monitor
+//   PUT    /api/config         Cambiar intervalo / umbral de fallos
+
+#include <Arduino.h>
+#include <ESPAsyncWebServer.h>
+#include "EventManager.h"
+#include "ServerMonitor.h"
+#include "LogManager.h"
+#include "CheckScheduler.h"
+#include "WiFiManager.h"
+
+class WebManager {
+public:
+    struct Deps {
+        EventManager& events;
+        ServerMonitor& monitor;
+        LogManager& logs;
+        CheckScheduler& scheduler;
+        WiFiManager& wifi;
+    };
+
+    explicit WebManager(const Deps& d) : d_(d), server_(80) {}
+
+    void begin();
+
+private:
+    void registerApi();
+    void sendJson(AsyncWebServerRequest* req, int code, JsonDocument& doc);
+    void sendError(AsyncWebServerRequest* req, int code, const String& msg);
+    void notifyRequest(AsyncWebServerRequest* req);
+
+    void handleGetServers(AsyncWebServerRequest* req);
+    void handleAddServer(AsyncWebServerRequest* req, JsonVariant& body);
+    void handleDeleteServer(AsyncWebServerRequest* req);
+    void handleGetEvents(AsyncWebServerRequest* req);
+    void handleCheck(AsyncWebServerRequest* req);
+    void handleStatus(AsyncWebServerRequest* req);
+    void handleGetConfig(AsyncWebServerRequest* req);
+    void handlePutConfig(AsyncWebServerRequest* req, JsonVariant& body);
+
+    Deps d_;
+    AsyncWebServer server_;
+};
