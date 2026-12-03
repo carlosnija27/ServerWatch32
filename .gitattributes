@@ -1,0 +1,2 @@
+# Los scripts de la VM deben llevar finales de línea LF o bash fallará en Ubuntu.
+*.sh text eol=lf
