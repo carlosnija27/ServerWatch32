@@ -58,6 +58,12 @@ public:
     // Pone el estado en UNKNOWN (p. ej. al perder el WiFi: no sabemos nada).
     void marcarDesconocido() { estado_ = ServerStatus::UNKNOWN; }
 
+    // Latencia a partir de la cual se genera HIGH_LATENCY.
+    uint32_t getUmbralLatencia() const { return umbralLatencia_; }
+    void setUmbralLatencia(uint32_t ms) { umbralLatencia_ = ms; }
+    bool getLatenciaAlta() const { return latenciaAlta_; }
+    void setLatenciaAlta(bool alta) { latenciaAlta_ = alta; }
+
 private:
     bool resolver(IPAddress& ip);
     bool comprobarTcp(const IPAddress& ip);
@@ -75,4 +81,6 @@ private:
     unsigned long latencia_ = 0;
     CheckError error_ = CheckError::NONE;
     int codigoHttp_ = 0;
+    uint32_t umbralLatencia_ = 500;
+    bool latenciaAlta_ = false;
 };
