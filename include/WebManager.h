@@ -1,5 +1,5 @@
 #pragma once
-// Servidor web del ESP32: API REST en JSON.
+// Servidor web del ESP32: dashboard, API REST en JSON y WebSockets.
 //
 // Usa ESPAsyncWebServer, que es asíncrono y dirigido por eventos: cada
 // petición llega como un callback ejecutado en la tarea de AsyncTCP (nuestra
@@ -16,6 +16,11 @@
 //   GET    /api/status         Estado del ESP32
 //   GET    /api/config         Configuración del monitor
 //   PUT    /api/config         Cambiar intervalo / umbral de fallos
+//   WS     /ws                 Eventos en tiempo real (Fase 8)
+//
+// Fase 8: el handler actualizarWeb está suscrito a los eventos del sistema y
+// los reenvía por WebSocket a todos los navegadores conectados, que se
+// actualizan sin recargar. La WebTask limpia las conexiones cerradas.
 
 #include <Arduino.h>
 #include <ESPAsyncWebServer.h>
@@ -35,11 +40,28 @@ public:
         WiFiManager& wifi;
     };
 
-    explicit WebManager(const Deps& d) : d_(d), server_(80) {}
+    explicit WebManager(const Deps& d) : d_(d), server_(80), ws_("/ws") {}
 
+    // Suscribe actualizarWeb. Debe llamarse en setup() antes de crear las
+    // tareas (las suscripciones no se protegen con mutex).
+    void registerHandlers();
+
+    // Arranca el servidor. Debe llamarse después de iniciar el WiFi.
     void begin();
 
+    // Handler suscrito a los eventos: los envía a los navegadores.
+    void actualizarWeb(const Event& event);
+
+    size_t clientCount() const { return ws_.count(); }
+
 private:
+    static void webTask(void* arg);
+    void onWsEvent(AsyncWebSocket* server, AsyncWebSocketClient* client,
+                   AwsEventType type, void* arg, uint8_t* data, size_t len);
+    void buildStatus(JsonObject o);
+    void broadcastServers();
+    void broadcast(JsonDocument& doc);
+
     void registerApi();
     void sendJson(AsyncWebServerRequest* req, int code, JsonDocument& doc);
     void sendError(AsyncWebServerRequest* req, int code, const String& msg);
@@ -56,4 +78,6 @@ private:
 
     Deps d_;
     AsyncWebServer server_;
+    AsyncWebSocket ws_;
+    bool fsOk_ = false;
 };

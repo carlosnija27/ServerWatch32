@@ -5,12 +5,16 @@
 
 #include <AsyncJson.h>
 #include <WiFi.h>
+#include <LittleFS.h>
 
-// Página provisional (en la Fase 8 se sustituye por el dashboard).
+// Página de respaldo si no se ha subido el sistema de archivos (data/).
 static const char INDEX_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8"><title>ServerWatch32</title>
 <style>body{font-family:sans-serif;max-width:640px;margin:2em auto}code{background:#eee;padding:2px 4px}</style>
-</head><body><h1>ServerWatch32</h1><p>API REST activa:</p><ul>
+</head><body><h1>ServerWatch32</h1>
+<p><b>No se encuentra el dashboard.</b> Sube la carpeta <code>data/</code> con
+<code>pio run -t uploadfs</code> (en VS Code: PlatformIO &rarr; Upload Filesystem Image).</p>
+<p>API REST activa:</p><ul>
 <li><a href="/api/servers">GET /api/servers</a></li>
 <li><a href="/api/events">GET /api/events</a></li>
 <li><a href="/api/status">GET /api/status</a></li>
@@ -18,17 +22,44 @@ static const char INDEX_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
 <li><code>POST /api/servers</code>, <code>DELETE /api/servers/{id}</code>, <code>POST /api/check</code>, <code>PUT /api/config</code></li>
 </ul></body></html>)HTML";
 
+void WebManager::registerHandlers() {
+    // Patrón Observer: la web es un suscriptor más de los eventos.
+    const EventType tipos[] = {
+        EventType::SERVER_UP, EventType::SERVER_DOWN, EventType::SERVER_RECOVERED,
+        EventType::HIGH_LATENCY, EventType::LATENCY_NORMAL, EventType::DNS_FAILED,
+        EventType::SERVER_ADDED, EventType::SERVER_REMOVED,
+        EventType::INTERNET_DOWN, EventType::INTERNET_UP,
+        EventType::WIFI_RECONNECTED, EventType::IP_OBTAINED,
+        EventType::CHECK_REQUESTED, EventType::CHECK_COMPLETED,
+    };
+    for (EventType t : tipos) {
+        d_.events.subscribe(t, [this](const Event& e) { actualizarWeb(e); }, "WebManager::actualizarWeb");
+    }
+}
+
 void WebManager::begin() {
-    // CORS: permite probar el dashboard desde el PC (Fase 8) contra la placa.
+    // CORS: permite probar el dashboard desde el PC contra la placa.
     DefaultHeaders::Instance().addHeader("Access-Control-Allow-Origin", "*");
     DefaultHeaders::Instance().addHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
     DefaultHeaders::Instance().addHeader("Access-Control-Allow-Headers", "Content-Type");
 
-    server_.on("/", HTTP_GET, [](AsyncWebServerRequest* req) {
-        req->send(200, "text/html", INDEX_HTML);
-    });
+    ws_.onEvent([this](AsyncWebSocket* s, AsyncWebSocketClient* c, AwsEventType t,
+                       void* arg, uint8_t* data, size_t len) { onWsEvent(s, c, t, arg, data, len); });
+    server_.addHandler(&ws_);
 
     registerApi();
+
+    fsOk_ = LittleFS.begin(true) && LittleFS.exists("/index.html");
+    if (fsOk_) {
+        server_.serveStatic("/", LittleFS, "/")
+            .setDefaultFile("index.html")
+            .setCacheControl("no-cache");
+    } else {
+        LOG_WARN("No hay dashboard en LittleFS: sube data/ con 'pio run -t uploadfs'");
+        server_.on("/", HTTP_GET, [](AsyncWebServerRequest* req) {
+            req->send(200, "text/html", INDEX_HTML);
+        });
+    }
 
     server_.onNotFound([this](AsyncWebServerRequest* req) {
         if (req->method() == HTTP_OPTIONS) {
@@ -39,7 +70,86 @@ void WebManager::begin() {
     });
 
     server_.begin();
+    xTaskCreatePinnedToCore(webTask, "WebTask", 4096, this, 1, nullptr, 1);
     LOG_INFO("Servidor web iniciado en el puerto 80");
+}
+
+// WebTask: mantenimiento periódico de las conexiones WebSocket.
+void WebManager::webTask(void* arg) {
+    auto* self = static_cast<WebManager*>(arg);
+    uint32_t tick = 0;
+    for (;;) {
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        self->ws_.cleanupClients();  // Cierra las conexiones muertas
+        if (++tick % 15 == 0 && self->ws_.count() > 0) {
+            // Cada 15 s, estado general (uptime, memoria, señal WiFi...).
+            JsonDocument doc;
+            doc["tipo"] = "estado";
+            self->buildStatus(doc["datos"].to<JsonObject>());
+            self->broadcast(doc);
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// WebSockets
+// ---------------------------------------------------------------------------
+
+void WebManager::onWsEvent(AsyncWebSocket*, AsyncWebSocketClient* client, AwsEventType type,
+                           void*, uint8_t*, size_t) {
+    if (type == WS_EVT_CONNECT) {
+        LOG_INFO("Navegador conectado por WebSocket (#%u, %u en total)", client->id(), ws_.count());
+        // Al conectarse recibe una foto completa del sistema.
+        JsonDocument doc;
+        doc["tipo"] = "hola";
+        buildStatus(doc["estado"].to<JsonObject>());
+        JsonArray servers = doc["servidores"].to<JsonArray>();
+        for (const auto& s : d_.monitor.snapshot()) json::serverToJson(servers.add<JsonObject>(), s);
+        JsonArray evs = doc["eventos"].to<JsonArray>();
+        for (const auto& e : d_.logs.getRecent(20)) json::eventToJson(evs.add<JsonObject>(), e);
+        String out;
+        serializeJson(doc, out);
+        client->text(out);
+    } else if (type == WS_EVT_DISCONNECT) {
+        LOG_INFO("Navegador desconectado (#%u)", client->id());
+    }
+}
+
+void WebManager::broadcast(JsonDocument& doc) {
+    if (ws_.count() == 0) return;
+    String out;
+    serializeJson(doc, out);
+    ws_.textAll(out);
+}
+
+void WebManager::broadcastServers() {
+    JsonDocument doc;
+    doc["tipo"] = "servidores";
+    JsonArray arr = doc["datos"].to<JsonArray>();
+    for (const auto& s : d_.monitor.snapshot()) json::serverToJson(arr.add<JsonObject>(), s);
+    broadcast(doc);
+}
+
+void WebManager::actualizarWeb(const Event& e) {
+    if (ws_.count() == 0) return;
+
+    JsonDocument doc;
+    doc["tipo"] = "evento";
+    json::eventToJson(doc["datos"].to<JsonObject>(), e);
+    broadcast(doc);
+
+    // Tras una ronda o un cambio en la lista, enviar la lista actualizada.
+    if (e.type == EventType::CHECK_COMPLETED || e.type == EventType::SERVER_ADDED ||
+        e.type == EventType::SERVER_REMOVED) {
+        broadcastServers();
+    }
+    if (e.type == EventType::INTERNET_DOWN || e.type == EventType::INTERNET_UP ||
+        e.type == EventType::CHECK_COMPLETED) {
+        JsonDocument st;
+        st["tipo"] = "estado";
+        buildStatus(st["datos"].to<JsonObject>());
+        broadcast(st);
+    }
 }
 
 void WebManager::registerApi() {
@@ -181,34 +291,40 @@ void WebManager::handleCheck(AsyncWebServerRequest* req) {
 void WebManager::handleStatus(AsyncWebServerRequest* req) {
     notifyRequest(req);
     JsonDocument doc;
-    doc["version"] = SW_VERSION;
-    doc["uptime"] = millis() / 1000;
-    time_t now = time(nullptr);
-    doc["hora"] = now > 1700000000 ? (uint32_t)now : 0;
+    buildStatus(doc.to<JsonObject>());
+    sendJson(req, 200, doc);
+}
 
-    JsonObject w = doc["wifi"].to<JsonObject>();
+void WebManager::buildStatus(JsonObject o) {
+    o["version"] = SW_VERSION;
+    o["uptime"] = millis() / 1000;
+    time_t now = time(nullptr);
+    o["hora"] = now > 1700000000 ? (uint32_t)now : 0;
+
+    JsonObject w = o["wifi"].to<JsonObject>();
     w["conectado"] = d_.wifi.isConnected();
     w["ssid"] = WiFi.SSID();
     w["ip"] = d_.wifi.getIp().toString();
     w["rssi"] = d_.wifi.getRssi();
-    doc["internet"] = d_.monitor.internetOk();
+    o["internet"] = d_.monitor.internetOk();
 
-    JsonObject m = doc["monitor"].to<JsonObject>();
+    JsonObject m = o["monitor"].to<JsonObject>();
     m["servidores"] = d_.monitor.count();
     m["comprobando"] = d_.monitor.isChecking();
     m["rondas"] = d_.monitor.rounds();
     m["intervalo"] = d_.scheduler.getInterval();
+    m["umbralFallos"] = d_.monitor.getConfig().failThreshold;
 
-    JsonObject ev = doc["eventos"].to<JsonObject>();
+    JsonObject ev = o["eventos"].to<JsonObject>();
     ev["publicados"] = d_.events.published();
     ev["procesados"] = d_.events.processed();
     ev["descartados"] = d_.events.dropped();
     ev["pendientes"] = d_.events.pending();
 
-    JsonObject mem = doc["memoria"].to<JsonObject>();
+    JsonObject mem = o["memoria"].to<JsonObject>();
     mem["libre"] = ESP.getFreeHeap();
     mem["minimo"] = ESP.getMinFreeHeap();
-    sendJson(req, 200, doc);
+    o["clientesWeb"] = ws_.count();
 }
 
 void WebManager::handleGetConfig(AsyncWebServerRequest* req) {

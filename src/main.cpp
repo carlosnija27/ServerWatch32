@@ -112,6 +112,7 @@ void setup() {
     events.subscribe(EventType::IP_OBTAINED, onNetworkReady, "onNetworkReady");
     events.subscribe(EventType::WIFI_RECONNECTED, onNetworkReady, "onNetworkReady");
     events.subscribe(EventType::CHECK_COMPLETED, onCheckCompleted, "onCheckCompleted");
+    web.registerHandlers();  // Eventos -> actualizarWeb (WebSockets)
 
     // Listener de WiFi: traduce sus avisos a eventos publicados en la cola.
     wifi.onEvent([](EventType type) { events.publish(type); });
@@ -122,10 +123,10 @@ void setup() {
 
     registrarServidoresIniciales();
     scheduler.begin(events, monitor.getConfig().intervalMs);
-    web.begin();  // WebTask: la tarea de AsyncTCP atiende las peticiones
 
     LOG_INFO("Conectando al WiFi...");
     wifi.begin(WIFI_SSID, WIFI_PASSWORD);
+    web.begin();  // Después de iniciar el WiFi (necesita la pila de red)
 }
 
 // loop() es la tarea "loopTask" de Arduino: aquí solo vigila el WiFi.

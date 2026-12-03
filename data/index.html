@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ServerWatch32</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"></span>
+      <h1>ServerWatch32</h1>
+      <span class="version" id="version"></span>
+    </div>
+    <div class="pills">
+      <span class="pill" id="pill-ws" title="Conexión en tiempo real con el ESP32">Conectando…</span>
+      <span class="pill" id="pill-wifi">WiFi</span>
+      <span class="pill" id="pill-internet">Internet</span>
+      <span class="pill muted" id="pill-uptime"></span>
+    </div>
+  </header>
+
+  <main>
+    <section class="summary">
+      <div class="stat"><span class="stat-label">Servicios</span><span class="stat-value" id="stat-total">–</span></div>
+      <div class="stat ok"><span class="stat-label">Operativos</span><span class="stat-value" id="stat-up">–</span></div>
+      <div class="stat warn"><span class="stat-label">Fallando / en pausa</span><span class="stat-value" id="stat-warn">–</span></div>
+      <div class="stat bad"><span class="stat-label">Caídos</span><span class="stat-value" id="stat-down">–</span></div>
+    </section>
+
+    <section class="panel chart-panel">
+      <div class="panel-head">
+        <h2>Tiempo de respuesta</h2>
+        <div class="legend" id="legend"></div>
+      </div>
+      <canvas id="chart" height="220"></canvas>
+    </section>
+
+    <div class="columns">
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Servidores</h2>
+          <button class="btn" id="btn-check">Comprobar ahora</button>
+        </div>
+        <div id="servers" class="servers"></div>
+
+        <details class="add-form">
+          <summary>Añadir servidor</summary>
+          <form id="form-add" autocomplete="off">
+            <label>Nombre <input name="nombre" required maxlength="40" placeholder="Apache"></label>
+            <label>Host (IP o dominio) <input name="host" required maxlength="63" placeholder="192.168.1.10 o example.com"></label>
+            <label>Puerto <input name="puerto" type="number" required min="1" max="65535" value="80"></label>
+            <label>Tipo
+              <select name="tipo">
+                <option>TCP</option><option selected>HTTP</option><option>HTTPS</option>
+              </select>
+            </label>
+            <label class="only-http">Ruta <input name="ruta" value="/" maxlength="60"></label>
+            <label>Umbral de latencia (ms) <input name="umbralLatencia" type="number" min="1" value="500"></label>
+            <label>Timeout (ms) <input name="timeout" type="number" min="500" max="10000" value="3000"></label>
+            <div class="form-actions">
+              <button class="btn primary" type="submit">Añadir</button>
+              <span class="form-msg" id="add-msg"></span>
+            </div>
+          </form>
+        </details>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head"><h2>Últimos eventos</h2></div>
+        <ol id="events" class="events"></ol>
+      </section>
+    </div>
+
+    <section class="panel">
+      <div class="panel-head"><h2>Configuración</h2></div>
+      <form id="form-config" class="config-form">
+        <label>Intervalo de comprobación (s) <input name="intervalo" type="number" min="5" max="3600"></label>
+        <label>Fallos seguidos para declarar caída <input name="umbralFallos" type="number" min="1" max="10"></label>
+        <button class="btn" type="submit">Guardar</button>
+        <span class="form-msg" id="config-msg"></span>
+      </form>
+      <p class="sys" id="sys"></p>
+    </section>
+  </main>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <script src="script.js"></script>
+</body>
+</html>
