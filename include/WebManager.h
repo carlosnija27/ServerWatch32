@@ -23,6 +23,7 @@
 // actualizan sin recargar. La WebTask limpia las conexiones cerradas.
 
 #include <Arduino.h>
+#include <functional>
 #include <ESPAsyncWebServer.h>
 #include "EventManager.h"
 #include "ServerMonitor.h"
@@ -54,6 +55,11 @@ public:
 
     size_t clientCount() const { return ws_.count(); }
 
+    // Prueba de avisos (POST /api/telegram/test). La función devuelve
+    // -1 si los avisos están desactivados, 0 si no se pudo encolar y 1 si sí.
+    // Se inyecta desde main para que la web no dependa de Telegram.
+    void setNotifyTest(std::function<int()> fn) { notifyTest_ = fn; }
+
 private:
     static void webTask(void* arg);
     void onWsEvent(AsyncWebSocket* server, AsyncWebSocketClient* client,
@@ -75,8 +81,10 @@ private:
     void handleStatus(AsyncWebServerRequest* req);
     void handleGetConfig(AsyncWebServerRequest* req);
     void handlePutConfig(AsyncWebServerRequest* req, JsonVariant& body);
+    void handleNotifyTest(AsyncWebServerRequest* req);
 
     Deps d_;
+    std::function<int()> notifyTest_;
     AsyncWebServer server_;
     AsyncWebSocket ws_;
     bool fsOk_ = false;

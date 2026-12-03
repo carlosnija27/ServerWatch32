@@ -57,6 +57,9 @@ comandos de la VM usan `scripts/vm/caos.sh`. Con la configuración por defecto
 | 15 | Servidor remoto | `example.com` HTTPS | `ONLINE` con latencia > locales, etiqueta REMOTO | ☐ |
 | 16 | Servidor en otra red | Túnel `ngrok`/`cloudflared` a la VM | Se monitoriza por su URL pública | ☐ |
 | 17 | Cambiar configuración | Intervalo 20 s en el dashboard | `CONFIG_CHANGED`; persiste tras reiniciar | ☐ |
+| 18 | Telegram: prueba | `POST /api/telegram/test` | `202` y llega el mensaje ✅ al móvil | ☐ |
+| 19 | Telegram: caída | `sudo bash caos.sh caer apache` y luego `levantar` | Llegan 🔴 *Apache está caído* y 🟢 *vuelve a funcionar* con la duración | ☐ |
+| 20 | Telegram: reinicio | Botón RST de la placa | Llega 🔄 *se ha reiniciado*, motivo "pin de reset" | ☐ |
 
 ## Comprobaciones de robustez
 

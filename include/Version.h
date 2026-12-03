@@ -1,2 +1,2 @@
 #pragma once
-#define SW_VERSION "1.0.0"
+#define SW_VERSION "1.1.0"

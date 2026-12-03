@@ -16,6 +16,7 @@ cada petición es un callback que se ejecuta en la tarea de AsyncTCP, nuestra
 | GET    | `/api/status`       | `200` estado del ESP32                     |
 | GET    | `/api/config`       | `200` configuración                        |
 | PUT    | `/api/config`       | `200` configuración cambiada · `400`       |
+| POST   | `/api/telegram/test` | `202` mensaje de prueba en cola · `503` desactivado ([telegram.md](telegram.md)) |
 
 ## Formato de un servidor
 

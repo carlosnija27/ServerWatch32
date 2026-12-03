@@ -10,6 +10,7 @@
 #include "LogManager.h"
 #include "WebManager.h"
 #include "StorageManager.h"
+#include "TelegramNotifier.h"
 
 #if __has_include("secrets.h")
 #include "secrets.h"
@@ -21,6 +22,16 @@
 #ifndef VM_HOST
 #define VM_HOST "192.168.1.10"
 #endif
+// Avisos por Telegram (opcionales): sin token ni chat quedan desactivados.
+#ifndef TELEGRAM_BOT_TOKEN
+#define TELEGRAM_BOT_TOKEN ""
+#endif
+#ifndef TELEGRAM_CHAT_ID
+#define TELEGRAM_CHAT_ID ""
+#endif
+#ifndef TELEGRAM_AVISAR_LATENCIA
+#define TELEGRAM_AVISAR_LATENCIA 0
+#endif
 
 EventManager events;
 WiFiManager wifi;
@@ -30,6 +41,7 @@ AlertManager alerts;
 LogManager logs;
 StorageManager storage;
 WebManager web({events, monitor, logs, scheduler, wifi});
+TelegramNotifier telegram(monitor, wifi);
 
 // ---------------------------------------------------------------------------
 // Handlers de main. Cada uno hace una sola cosa y lo registra el EventManager:
@@ -117,6 +129,9 @@ void setup() {
     events.subscribe(EventType::CHECK_COMPLETED, onCheckCompleted, "onCheckCompleted");
     web.registerHandlers();  // Eventos -> actualizarWeb (WebSockets)
     storage.registerHandlers(events, monitor, scheduler);  // Persistencia
+    telegram.begin(events, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID,
+                   TELEGRAM_AVISAR_LATENCIA);  // Caídas y reinicios -> avisarTelegram
+    web.setNotifyTest([] { return telegram.enabled() ? (telegram.sendTest() ? 1 : 0) : -1; });
 
     // Listener de WiFi: traduce sus avisos a eventos publicados en la cola.
     wifi.onEvent([](EventType type) { events.publish(type); });

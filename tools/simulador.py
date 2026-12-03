@@ -16,6 +16,13 @@ Además de la API normal, tiene rutas para provocar situaciones:
     POST /sim/internet         activa/desactiva el acceso a Internet
     POST /sim/wifi             simula un corte de WiFi de 15 s
 
+Avisos por Telegram: por defecto solo se muestran en la consola ([TELEGRAM]).
+Para recibirlos de verdad en el móvil, sin tener la placa:
+
+    python tools/simulador.py --telegram-token 123:ABC --telegram-chat 123456
+
+(o con las variables de entorno TELEGRAM_BOT_TOKEN y TELEGRAM_CHAT_ID).
+
 Solo usa la biblioteca estándar de Python (no hay que instalar nada).
 """
 
@@ -24,6 +31,9 @@ import base64
 import hashlib
 import ipaddress
 import json
+import os
+import queue
+import urllib.request
 import random
 import re
 import struct
@@ -37,6 +47,94 @@ VERSION = "sim"
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 HISTORY = 30
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+
+
+# ---------------------------------------------------------------------------
+# Avisos por Telegram (equivalente a TelegramNotifier)
+# ---------------------------------------------------------------------------
+class Telegram:
+    def __init__(self, token, chat):
+        self.token, self.chat = token, chat
+        self.cola = queue.Queue(maxsize=10)
+        self.caido_desde = {}
+        self.enviados = 0
+        if self.activo():
+            threading.Thread(target=self.tarea, daemon=True).start()
+
+    def activo(self):
+        return bool(self.token and self.chat)
+
+    def encolar(self, html):
+        print("[TELEGRAM] " + re.sub(r"</?\w+>", "", html).replace("\n", " | "))
+        if not self.activo():
+            return False
+        try:
+            self.cola.put_nowait(html)
+            return True
+        except queue.Full:
+            print("[WARN] Telegram: cola llena, se pierde un aviso")
+            return False
+
+    def tarea(self):
+        while True:
+            html = self.cola.get()
+            body = json.dumps({"chat_id": self.chat, "text": html, "parse_mode": "HTML",
+                               "disable_web_page_preview": True}).encode()
+            req = urllib.request.Request(f"https://api.telegram.org/bot{self.token}/sendMessage",
+                                         body, {"Content-Type": "application/json"})
+            try:
+                urllib.request.urlopen(req, timeout=10).read()
+                self.enviados += 1
+            except Exception as e:  # noqa: BLE001 - solo se informa
+                print(f"[WARN] Telegram: no se pudo enviar ({e})")
+            time.sleep(1.1)  # Telegram limita a ~1 mensaje/s por chat
+
+    def avisar(self, sim, ev):
+        t = ev["tipo"]
+        sid = ev.get("servidor", -1)
+        s = sim.buscar(sid) if sid >= 0 else None
+        nombre = esc(s.nombre if s else ev["texto"])
+        hora = time.strftime("%d/%m %H:%M:%S")
+        if t == "SERVER_DOWN":
+            self.caido_desde[sid] = time.time()
+            detalle = ""
+            if s:
+                c = s.cfg
+                detalle = (f"<code>{esc(c['host'])}:{c['puerto']}</code> ({c['tipo']}, "
+                           f"{'remoto' if s.remoto() else 'local'})\nMotivo: sin respuesta\n")
+            self.encolar(f"🔴 <b>{nombre} está caído</b>\n{detalle}Hora: {hora}")
+        elif t == "SERVER_RECOVERED":
+            msg = f"🟢 <b>{nombre} vuelve a funcionar</b>\n"
+            if sid in self.caido_desde:
+                msg += f"Estuvo caído {duracion(time.time() - self.caido_desde.pop(sid))}\n"
+            self.encolar(msg + f"Latencia: {ev['valor']} ms · {hora}")
+        elif t == "CHECK_COMPLETED" and not getattr(self, "_arranque_avisado", False):
+            self._arranque_avisado = True
+            self.encolar(f"🔄 <b>ServerWatch32 se ha reiniciado</b>\nMotivo: simulador · versión {VERSION}\n"
+                         f"En línea: {ev['valor']} de {len(sim.servidores)} servidores")
+        elif t == "INTERNET_DOWN":
+            self.caido_desde.setdefault("internet", time.time())
+        elif t == "INTERNET_UP" and "internet" in self.caido_desde:
+            self.encolar("🌐 <b>Internet recuperado</b>\nEstuvo sin salida "
+                         + duracion(time.time() - self.caido_desde.pop("internet")))
+        elif t == "WIFI_DISCONNECTED":
+            self.caido_desde.setdefault("wifi", time.time())
+        elif t == "WIFI_RECONNECTED" and "wifi" in self.caido_desde:
+            self.encolar("📶 <b>WiFi recuperado</b>\nEstuvo sin conexión "
+                         + duracion(time.time() - self.caido_desde.pop("wifi")))
+
+
+def esc(s):
+    return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def duracion(seg):
+    seg = int(seg)
+    if seg < 60:
+        return f"{seg} s"
+    if seg < 3600:
+        return f"{seg // 60} min {seg % 60} s"
+    return f"{seg // 3600} h {seg % 3600 // 60} min"
 
 
 # ---------------------------------------------------------------------------
@@ -127,6 +225,8 @@ class Servidor:
 
 
 class Simulador:
+    telegram = None  # Se asigna en main()
+
     def __init__(self, intervalo):
         self.lock = threading.RLock()
         self.inicio = time.time()
@@ -161,6 +261,8 @@ class Simulador:
         ev["descripcion"] = describir(ev)
         self.publicados += 1
         print(f"[EVENT] {ev['descripcion']}")
+        if self.telegram:
+            self.telegram.avisar(self, ev)
         incidencias = {"CHECK_REQUESTED", "CHECK_COMPLETED", "TIMER_EXPIRED", "HTTP_REQUEST", "WIFI_CONNECTED"}
         if tipo not in incidencias:
             with self.lock:
@@ -436,6 +538,12 @@ class Handler(BaseHTTPRequestHandler):
             s.vivo = m.group(1) != "caer"
             s.lento = m.group(1) == "lento"
             return self.responder(200, {"ok": True, "servidor": s.nombre, "accion": m.group(1)})
+        if path == "/api/telegram/test":
+            if not sim.telegram.activo():
+                return self.error(503, "Avisos por Telegram desactivados (faltan token y chat_id)")
+            if not sim.telegram.encolar("✅ <b>Prueba de ServerWatch32</b>\nLos avisos por Telegram funcionan."):
+                return self.error(503, "Cola de avisos llena, inténtalo más tarde")
+            return self.responder(202, {"mensaje": "Mensaje de prueba en cola"})
         if path == "/sim/internet":
             sim.internet = not sim.internet
             sim.publicar("INTERNET_UP" if sim.internet else "INTERNET_DOWN")
@@ -532,9 +640,13 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--puerto", type=int, default=8032)
     ap.add_argument("--intervalo", type=int, default=10, help="segundos entre comprobaciones")
+    ap.add_argument("--telegram-token", default=os.environ.get("TELEGRAM_BOT_TOKEN", ""))
+    ap.add_argument("--telegram-chat", default=os.environ.get("TELEGRAM_CHAT_ID", ""))
     args = ap.parse_args()
-    sys.stdout.reconfigure(line_buffering=True)  # Ver los eventos al momento
+    # Ver los eventos al momento; utf-8 para que los emojis no rompan la consola de Windows
+    sys.stdout.reconfigure(line_buffering=True, encoding="utf-8", errors="replace")
 
+    Simulador.telegram = Telegram(args.telegram_token, args.telegram_chat)
     sim = Simulador(args.intervalo)
     Handler.sim = sim
     threading.Thread(target=sim.bucle, daemon=True).start()

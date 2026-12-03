@@ -12,6 +12,7 @@ y guarda el historial. Incluye su propio panel web.
 - FreeRTOS: `EventTask`, `MonitorTask`, `WebTask`
 - Dashboard en tiempo real (WebSockets) y API REST
 - Persistencia en LittleFS y LED RGB de la placa como semáforo
+- Avisos por Telegram cuando se cae un servidor o se reinicia la placa
 
 ## Puesta en marcha
 
@@ -23,6 +24,7 @@ y guarda el historial. Incluye su propio panel web.
    - **Upload Filesystem Image** (sube el dashboard de `data/`)
    - **Upload and Monitor** (sube el firmware y abre el monitor serie)
 5. El monitor serie muestra `Panel web: http://192.168.x.x/`. Ábrelo.
+6. Opcional: avisos por Telegram, ver [docs/telegram.md](docs/telegram.md).
 
 Servidores de prueba: [docs/fase3-servidores.md](docs/fase3-servidores.md).
 
@@ -70,11 +72,12 @@ Cada fase es una rama y una etiqueta; cada una contiene todo lo anterior.
 | v0.8.0 | `fase-8-dashboard` | 8. Dashboard y WebSockets |
 | v0.9.0 | `fase-9-persistencia` | 9. Persistencia con LittleFS |
 | v1.0.0 | `fase-10-pruebas` | 10. Pruebas y documentación |
+| v1.1.0 | `fase-11-telegram` | Extra: avisos por Telegram |
 
 ## Documentación
 
 - [Arquitectura y UML](docs/arquitectura.md)
 - [Framework de eventos](docs/fase5-eventos.md) · [Concurrencia y estados](docs/fase6-concurrencia.md)
 - [API REST](docs/fase7-api.md) · [Dashboard](docs/fase8-dashboard.md) · [Persistencia](docs/fase9-persistencia.md)
-- [Servidores remotos](docs/servidores-remotos.md)
+- [Servidores remotos](docs/servidores-remotos.md) · [Avisos por Telegram](docs/telegram.md)
 - [Plan de pruebas](docs/pruebas.md) · [Memoria (borrador)](docs/memoria.md)

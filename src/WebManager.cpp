@@ -182,6 +182,19 @@ void WebManager::registerApi() {
     cfg->setMethod(HTTP_PUT);
     cfg->setMaxContentLength(512);
     server_.addHandler(cfg);
+
+    server_.on(AsyncURIMatcher::exact("/api/telegram/test"), HTTP_POST,
+               [this](AsyncWebServerRequest* r) { handleNotifyTest(r); });
+}
+
+void WebManager::handleNotifyTest(AsyncWebServerRequest* req) {
+    notifyRequest(req);
+    int r = notifyTest_ ? notifyTest_() : -1;
+    if (r < 0) return sendError(req, 503, "Avisos por Telegram desactivados (faltan token y chat_id)");
+    if (r == 0) return sendError(req, 503, "Cola de avisos llena, inténtalo más tarde");
+    JsonDocument doc;
+    doc["mensaje"] = "Mensaje de prueba en cola";
+    sendJson(req, 202, doc);
 }
 
 // ---------------------------------------------------------------------------
