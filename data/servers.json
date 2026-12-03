@@ -1,0 +1,6 @@
+[
+  { "id": 1, "nombre": "Apache (VM local)", "host": "192.168.1.10", "puerto": 80,   "tipo": "HTTP", "ruta": "/" },
+  { "id": 2, "nombre": "SSH (VM local)",    "host": "192.168.1.10", "puerto": 22,   "tipo": "TCP" },
+  { "id": 3, "nombre": "MySQL (VM local)",  "host": "192.168.1.10", "puerto": 3306, "tipo": "TCP" },
+  { "id": 4, "nombre": "Web remota",        "host": "example.com",  "puerto": 443,  "tipo": "HTTPS", "ruta": "/" }
+]
